@@ -1347,6 +1347,9 @@ describe('ball control socket', { concurrency: 1 }, () => {
   it('shows a cross-device approval card and resolves allow/reject on the ball', async () => {
     const harness = boot()
     harness.holdPrompt()
+    // The card follows the UI locale; pin Chinese so the assertion does not
+    // depend on the language of the machine running the tests.
+    harness.runtime.setAppearance({ locale: 'zh' })
     const client = await connect(harness.runtime)
     try {
       client.send({ type: 'new' })
@@ -1371,12 +1374,52 @@ describe('ball control socket', { concurrency: 1 }, () => {
       client.send({ type: 'approval-answer', id: card.id, outcome: 'allowed-once' })
       assert.equal(await allowed, 'allowed-once')
 
+      // An overwrite warning rides in a line that is not one of the four named
+      // fields; it must survive as `extra` rather than be dropped (P0-2).
+      const warned = harness.approval({
+        agent: { id: sessionId },
+        displayReason: {
+          'zh-CN': '任务：覆盖桌面文件\n目标设备：随身手机\n操作：覆盖已存在文件\n对象：/Users/x/a.png\n原文件 2048 字节，修改于 2026-01-02T03:04:05.000Z',
+          en: 'Task: overwrite\nTarget device: phone\nOperation: overwrite\nTarget: /Users/x/a.png\nOriginal 2048 bytes, modified 2026-01-02T03:04:05.000Z',
+        },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.filter((message) => message.type === 'approval').length > 1)
+      const warningCard = client.messages.filter((message) => message.type === 'approval').at(-1) as {
+        id: string; extra?: string; title: string
+      }
+      assert.match(warningCard.extra ?? '', /2048 字节/)
+      assert.equal(warningCard.title, '跨设备操作确认')
+      client.send({ type: 'approval-answer', id: warningCard.id, outcome: 'rejected' })
+      assert.equal(await warned, 'rejected')
+
+      // English UI: the chrome title follows the locale (it is not remote data).
+      harness.runtime.setAppearance({ locale: 'en' })
+      const english = harness.approval({
+        agent: { id: sessionId },
+        displayReason: { 'zh-CN': '任务：x', en: 'Task: read file\nTarget device: phone\nOperation: read\nTarget: /a.txt' },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.filter((message) => message.type === 'approval').length > 2)
+      const englishCard = client.messages.filter((message) => message.type === 'approval').at(-1) as {
+        id: string; title: string; purpose: string
+      }
+      assert.equal(englishCard.title, 'Cross-device action')
+      assert.equal(englishCard.purpose, 'read file')
+      client.send({ type: 'approval-answer', id: englishCard.id, outcome: 'rejected' })
+      assert.equal(await english, 'rejected')
+      harness.runtime.setAppearance({ locale: 'zh' })
+
       const rejected = harness.approval({
         agent: { id: sessionId },
         displayReason: { 'zh-CN': '任务：删除临时目录\n目标设备：公司 Windows\n操作：删除\n对象：D:\\temp_logs', en: 'reject me' },
       }, async () => 'unavailable')
-      await waitFor(() => client.messages.filter((message) => message.type === 'approval').length > 1)
-      const second = client.messages.filter((message) => message.type === 'approval').at(-1) as { id: string }
+      // Later cards were already answered above, so wait for this request's
+      // own card rather than "more than the first one".
+      await waitFor(() => client.messages.some((message) => (
+        message.type === 'approval' && message.purpose === '删除临时目录'
+      )))
+      const second = client.messages.find((message) => (
+        message.type === 'approval' && message.purpose === '删除临时目录'
+      )) as { id: string }
       client.send({ type: 'approval-answer', id: second.id, outcome: 'rejected' })
       assert.equal(await rejected, 'rejected')
 

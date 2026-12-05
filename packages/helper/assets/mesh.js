@@ -394,6 +394,23 @@ async function liveLoop(token, key, session) {
   }
 }
 
+/**
+ * The window can be opened at a specific view. `{ view: 'audit' }` comes from
+ * the settings page's "view all records" row and jumps straight to the access
+ * log instead of dropping the user into the workspace tree.
+ */
+function readOpenView(payload) {
+  if (payload === null || typeof payload !== 'object') return null
+  return payload.view === 'audit' ? 'audit' : null
+}
+
+function applyOpenView(view) {
+  if (view !== 'audit' || state.auditView) return
+  state.auditView = true
+  render()
+  void loadAudit()
+}
+
 function readOpenTarget(payload) {
   if (payload === null || typeof payload !== 'object') return null
   const nodeId = payload.nodeId
@@ -1068,7 +1085,12 @@ function renderError() {
 /* ----- Wiring ----- */
 
 if (typeof api?.onAppearance === 'function') api.onAppearance(applyAppearance)
-if (typeof api?.onOpenSession === 'function') api.onOpenSession((target) => { void applyOpenTarget(target) })
+if (typeof api?.onOpenSession === 'function') api.onOpenSession((target) => {
+  // The settings page asks for the access-log view; a bookmark asks for a
+  // session. Both arrive on the same channel.
+  applyOpenView(readOpenView(target))
+  void applyOpenTarget(target)
+})
 els.refresh.addEventListener('click', () => { void load() })
 els.auditToggle.addEventListener('click', () => {
   state.auditView = !state.auditView

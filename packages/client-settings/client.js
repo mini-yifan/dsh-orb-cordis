@@ -1342,13 +1342,21 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function openMeshWindow() {
+      async function openMeshWindow(view) {
         if (busy) return
         setBusy(true)
         setActionError('')
         setNotice('')
         try {
-          await meshCall('/open', { method: 'POST' })
+          // `view: 'audit'` opens the interconnect window on the access log
+          // instead of the workspace tree, so "view all records" is one click.
+          await meshCall('/open', view === undefined
+            ? { method: 'POST' }
+            : {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ view }),
+              })
         } catch (error) {
           setActionError(meshErrorMessage(error.code, error.body, text, pairing))
         } finally {
@@ -1571,7 +1579,7 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'dsh-orb-set-button',
               disabled: busy,
-              onClick: () => { void openMeshWindow() },
+              onClick: () => { void openMeshWindow('audit') },
             }, text.mesh.auditOpen))))
 
       return h('div', { className: 'dsh-orb-set dsh-orb-mesh' },
@@ -1606,9 +1614,9 @@ window.__ModuleLoader__.load({
         notice
           ? h('p', { className: 'dsh-orb-set-banner', role: 'status' }, notice)
           : null,
-        snap === null ? null : paired
-          ? h(React.Fragment, null, pairedCard, auditCard)
-          : pairCard)
+        // The access log outlives pairing: after unpair the user must still be
+        // able to audit what had already happened on this machine.
+        snap === null ? null : h(React.Fragment, null, paired ? pairedCard : pairCard, auditCard))
     }
 
     function OrbSettingsSection(props) {

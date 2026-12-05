@@ -71,7 +71,9 @@ const zh = {
   approvalDevice: '目标设备',
   approvalOperation: '操作',
   approvalTarget: '对象',
-  approvalDirectory: '目录',
+  // The extra row carries context that is not a single directory: a working
+  // directory, or an overwrite warning naming the original size and mtime.
+  approvalExtra: '详情',
   tccScreenOpen: '打开「屏幕录制」设置',
   tccAccessibilityName: '辅助功能',
   tccAccessibilityReason: '让 agent 点击和输入。',
@@ -145,7 +147,7 @@ const en = {
   approvalDevice: 'Target device',
   approvalOperation: 'Operation',
   approvalTarget: 'Target',
-  approvalDirectory: 'Directory',
+  approvalExtra: 'Details',
   tccScreenOpen: 'Open Screen Recording settings',
   tccAccessibilityName: 'Accessibility',
   tccAccessibilityReason: 'Lets the agent click and type.',
@@ -449,7 +451,7 @@ function main() {
     document.querySelector('#approval-device-label').textContent = messages.approvalDevice
     document.querySelector('#approval-operation-label').textContent = messages.approvalOperation
     document.querySelector('#approval-target-label').textContent = messages.approvalTarget
-    document.querySelector('#approval-extra-label').textContent = messages.approvalDirectory
+    document.querySelector('#approval-extra-label').textContent = messages.approvalExtra
     questionPrev.setAttribute('aria-label', messages.prev)
     questionNextNav.setAttribute('aria-label', messages.next)
     questionPrev.textContent = '‹'

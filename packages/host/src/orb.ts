@@ -238,10 +238,21 @@ interface ShownApproval {
   readonly extra?: string
 }
 
+/** The stored locale preference is `en`, `zh`, `system` or absent. */
+function approvalLocaleIsEnglish(locale: string | undefined): boolean {
+  if (locale === 'en') return true
+  if (locale !== undefined) return false
+  // No stored preference: follow the system, as the helper page does.
+  const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase()
+  return !language.startsWith('zh')
+}
+
 interface PendingApproval {
   readonly id: string
   readonly resolve: (outcome: ApprovalOutcome) => void
   readonly next: () => Promise<ApprovalOutcome>
+  /** Detach the abort listener when the card is answered or handed back. */
+  readonly cleanup?: () => void
 }
 
 /** One background Code session as the code-agent plugin's registry reports it. */
@@ -1834,6 +1845,9 @@ export class OrbRuntime {
    */
   private onApproval(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>): Promise<ApprovalOutcome> {
     const agentId = typeof request.agent?.id === 'string' ? request.agent.id : ''
+    // A second concurrent card would silently hide the first request, so both
+    // go to the main window instead: it can queue and present them serially,
+    // whereas the ball can only show one at a time.
     if (this.sockets.size === 0 || !this.sessionId || agentId !== this.sessionId || this.pendingApproval !== undefined) {
       return next()
     }
@@ -1849,11 +1863,12 @@ export class OrbRuntime {
       ...(reason.extra === undefined ? {} : { extra: reason.extra }),
     }
     return new Promise((resolve) => {
-      this.pendingApproval = { id, resolve, next }
+      const signal = request.signal
+      const onAbort = (): void => this.failApproval('cancelled', id)
+      const cleanup = (): void => signal?.removeEventListener('abort', onAbort)
+      this.pendingApproval = { id, resolve, next, cleanup }
       this.approvalBody = shown
       this.broadcast({ type: 'approval', ...shown })
-      const signal = request.signal
-      const onAbort = () => this.failApproval('cancelled', id)
       if (signal?.aborted) {
         onAbort()
         return
@@ -1862,23 +1877,40 @@ export class OrbRuntime {
     })
   }
 
-  /** Parse the localized `displayReason` into card fields (data, not instructions). */
+  /**
+   * Parse the localized `displayReason` into card fields (data, not instructions).
+   *
+   * The initiator composes `任务/目标设备/操作/对象` plus optional extra lines
+   * (`目录：`, or the overwrite warning `原文件 N 字节，修改于 …`). Every line
+   * that is not one of the four named fields is appended to `extra`, so a
+   * warning is never silently dropped. The title follows the UI locale because
+   * the card is chrome, not remote data.
+   */
   private approvalText(request: ApprovalRequest): Omit<ShownApproval, 'id'> {
-    const localized = request.displayReason?.['zh-CN'] ?? request.displayReason?.en ?? request.reason ?? ''
+    const english = approvalLocaleIsEnglish(this.appearance.locale)
+    const localized = (english
+      ? request.displayReason?.en ?? request.displayReason?.['zh-CN']
+      : request.displayReason?.['zh-CN'] ?? request.displayReason?.en)
+      ?? request.reason ?? ''
     const lines = localized.split('\n').map(line => line.trim()).filter(Boolean)
     const field = (prefix: string): string => {
       const line = lines.find(value => value.startsWith(prefix))
       return line === undefined ? '' : line.slice(prefix.length).trim()
     }
+    const labelled = (zh: string, en: string): string => field(zh) || field(en)
+    const purpose = labelled('任务：', 'Task:') || localized.slice(0, 160)
+    // Everything that is not one of the four named fields is extra context:
+    // the working directory, or an overwrite warning naming the original size
+    // and mtime. Dropping it would hide the most decision-relevant line.
+    const named = /^(?:任务|Task|目标设备|Target device|操作|Operation|对象|Target)[:：]/
+    const extra = lines.filter(line => !named.test(line)).join('\n')
     return {
-      title: '跨设备操作确认',
-      purpose: field('任务：') || field('Task:') || localized.slice(0, 160),
-      device: field('目标设备：') || field('Target device:'),
-      operation: field('操作：') || field('Operation:'),
-      target: field('对象：') || field('Target:') || localized,
-      ...(lines.find(value => value.startsWith('目录：') || value.startsWith('Directory:')) === undefined
-        ? {}
-        : { extra: field('目录：') || field('Directory:') }),
+      title: english ? 'Cross-device action' : '跨设备操作确认',
+      purpose,
+      device: labelled('目标设备：', 'Target device:'),
+      operation: labelled('操作：', 'Operation:'),
+      target: labelled('对象：', 'Target:') || localized,
+      ...(extra === '' ? {} : { extra }),
     }
   }
 
@@ -1914,7 +1946,10 @@ export class OrbRuntime {
     const pending = this.pendingApproval
     this.pendingApproval = undefined
     this.approvalBody = undefined
-    if (pending !== undefined) this.broadcast({ type: 'approval-clear', id: pending.id })
+    if (pending !== undefined) {
+      pending.cleanup?.()
+      this.broadcast({ type: 'approval-clear', id: pending.id })
+    }
   }
 
   private broadcast(message: unknown): void {
@@ -2024,9 +2059,9 @@ export class OrbRuntime {
   }
 
   /** Ask the helper to open the interconnect window when the floating ball is enabled and connected. */
-  openMeshWindow(): boolean {
+  openMeshWindow(view?: 'audit'): boolean {
     if (!this.store.ballEnabled() || this.sockets.size === 0) return false
-    this.broadcast({ type: 'open-mesh' })
+    this.broadcast(view === undefined ? { type: 'open-mesh' } : { type: 'open-mesh', view })
     return true
   }
 

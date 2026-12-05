@@ -99,7 +99,7 @@ export interface OrbControl {
    */
   openExternal?(url: string): void
   /** Ask the helper process to focus or open the interconnect window; false when the ball is off or unreachable. */
-  openMeshWindow?(): boolean
+  openMeshWindow?(view?: 'audit'): boolean
   publishChrome(): Promise<void>
   setOverlayModel(selection: AgentModelSelection): Promise<void>
   setBackgroundModel(selection: AgentModelSelection): Promise<void>
@@ -613,7 +613,7 @@ async function handleMesh(
   url: URL,
   req: IncomingMessage,
   res: ServerResponse,
-  options: { defaultServer?: string; openExternal?: (url: string) => void; openMeshWindow?: () => boolean } = {},
+  options: { defaultServer?: string; openExternal?: (url: string) => void; openMeshWindow?: (view?: 'audit') => boolean } = {},
 ): Promise<void> {
   try {
     if (method === 'GET' && rest === '/status') {
@@ -726,7 +726,11 @@ async function handleMesh(
       return
     }
     if (method === 'POST' && rest === '/open') {
-      if (options.openMeshWindow?.() !== true) {
+      // `{ view: 'audit' }` lands directly on the access log; a bare open
+      // shows the workspace tree.
+      const body = await readJson(req).catch(() => undefined)
+      const view = asRecord(body)?.view === 'audit' ? 'audit' as const : undefined
+      if (options.openMeshWindow?.(view) !== true) {
         throw new MeshRequestError(409, 'ball_disabled', '请先开启悬浮球后再打开互联窗口')
       }
       sendJson(res, 200, { ok: true })
