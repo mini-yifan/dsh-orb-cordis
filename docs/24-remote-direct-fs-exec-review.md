@@ -152,3 +152,34 @@
 1. **立即修复（合入前必改）**：P0-1（分块不刷爆审计日志）、P0-2（桌面覆盖警告 `extra` 透传）、P0-3（前置 `stat` 纳入异常与审计）、P0-4（`search` 子目录守卫）、P0-5（敏感命令正则去尾 `$` + `/proc/self/environ` + `git --output`）、P1-1 / P1-2（`write`/`copy` 覆盖逻辑与 `A←B` 审计归属）。
 2. **发版前补齐**：P0-6（内联 `werift` 让 LAN/P2P 真正通起来）、P1-4（`isWritable` 改用 `accessSync`、大文件按行流式读取、根目录删保护）、P1-3（Android 悬浮窗长内容写入审批与 `displayReason` 展示）、补做图片直读和 `B→C` 真机验收。
 3. **后续打磨**：P1-5（设置页直达日志 Tab、未配对态也可查本地历史日志）、P2（分支整理、重打 tgz、`l10n` ARB 统一）。
+
+---
+
+## 6. 复核与处理结论（2026-12-05，同一日第二轮）
+
+逐条对着代码复核：**6 项 P0 全部属实**，P1/P2 亦属实。已全部修复并提交，
+复验记录见 `dsh-orb-android/docs/testing/remote-direct-fs-exec-review-fixes.md`。
+
+| 编号 | 复核 | 修复要点 | 实机/单测证据 |
+|---|---|---|---|
+| P0-1 | 属实，并发现**关联缺陷**：`writeChunk`/`writeCommit` 的 schema 没有 `audit` 字段，所以入站写操作**从未**落过审计 | 分块不落审计；`writeCommit` 用 `writeOpen` 记下的 purpose 记一次；`MeshAuditLog.append` 改为 O(1) 追加 + 周期压缩 | 169 分块 → 审计 +0 行；5000 条 append 194 ms、磁盘 ≤600 行 |
+| P0-2 | 属实 | `extra` 收所有非命名行；标题跟随 UI locale | `runtime.test.ts` 断言 `2048 字节`、中/英标题 |
+| P0-3 | 属实 | 前置 `stat` 走 `withProbeAudit` + `statOrThrow` | 失败被映射并审计，不再裸抛 |
+| P0-4 | 属实 | `RemoteFsGuard.allows()` + 遍历逐项校验 | `~/Library` 下搜不到 Keychains |
+| P0-5 | 属实 | 去尾锚点、覆盖 `auth*/...`、`/proc/*/environ`、`git --output` 等 | `/proc/self/environ` → `SENSITIVE_PATH_DENIED` |
+| P0-6 | **外置属实，但根因判断需修正**：外置的 `import("werift")` 只是症状；`loadWeriftFactory` 的**空 catch** 让真因不可见 | `werift` 进 `alwaysBundle`；catch 加 `DSH_RTC_DEBUG=1` 诊断 | 发布 chunk 上两名真实 werift peer 打通 DataChannel，`mode: "LAN"` |
+| P1-1 | 属实 | 已存在且未传 overwrite → 直接 `ALREADY_EXISTS`，不弹卡；move 补目标预检 | 单测 + 真机 |
+| P1-2 | 属实 | 出站审计记到远端那条腿；每个非本地腿都按传输模式取 50 MiB / 500 MiB | 单测覆盖 A←B 归属与 Relay 限额 |
+| P1-3 | 属实 | 悬浮窗/宠物气泡优先渲染 host 组好的卡片 | `flutter analyze` + 19/19 |
+| P1-4 | 属实 | `accessSync`、按行流式读、根目录删保护、裸 cmdlet 直连 PowerShell、并发审批转主窗口并清 abort 监听 | 22 MB/85350 行读到第 2000 行；删 `C:\` 被拒；`hostname` 返回真名 |
+| P1-5 | 属实 | `/open` 支持 `{view:'audit'}` 直达；未配对也可查日志 | 代码 + 类型检查 |
+| P2 | 属实 | tgz 重打为 0.1.11、`meshAudit*` 接入 ARB | `l10n_merge.py` 校验通过 |
+
+### 仍未做（诚实记录）
+
+- 手机端仍跑 mesh 0.1.10（无 `mesh.fs.v1`），本轮无法把它当被访问端复验；
+  需要重打 rootfs + APK 才能上真机。
+- 两端同时更新后的 LAN/P2P 真机对打未做；werift 的 LAN 通路已在发布产物上
+  用真实 DataChannel 验证。
+- Windows 对端在复验中途掉线（反复启停本机脚本实例抢占了 peer），
+  App 自动重连未恢复；22:03 的 6/6 + 4/4 是在它在线时取得的。
