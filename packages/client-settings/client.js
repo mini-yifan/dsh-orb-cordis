@@ -316,6 +316,10 @@ window.__ModuleLoader__.load({
         offline: '离线',
         thisDevice: '本机',
         openWindow: '打开互联窗口',
+        auditTitle: '最近互联访问记录',
+        auditHint: '跨设备直连查文件、传文件与命令会在两端留痕；文件内容不入库。',
+        auditOpen: '查看全部记录',
+        auditEmpty: '暂无访问记录。',
         unpair: '退出互联',
         unpairConfirm: '退出互联会撤销本机在这台服务器上的身份。确定退出吗？',
         pairWarning: '配对完成，但有一个提醒：{message}',
@@ -647,6 +651,10 @@ window.__ModuleLoader__.load({
         offline: 'Offline',
         thisDevice: 'This device',
         openWindow: 'Open interconnect window',
+        auditTitle: 'Recent interconnect access',
+        auditHint: 'Direct cross-device file reads, transfers and commands are logged on both ends; file contents are never stored.',
+        auditOpen: 'View all records',
+        auditEmpty: 'No access records yet.',
         unpair: 'Leave interconnect',
         unpairConfirm: 'Leaving revokes this computer’s identity on the server. Continue?',
         pairWarning: 'Connected, with a warning: {message}',
@@ -1087,7 +1095,7 @@ window.__ModuleLoader__.load({
      */
     function OrbMeshSection() {
       const text = copy()
-      const [state, setState] = React.useState({ status: 'loading', error: '', snapshot: null, nodes: [] })
+      const [state, setState] = React.useState({ status: 'loading', error: '', snapshot: null, nodes: [], audit: [] })
       const [busy, setBusy] = React.useState(false)
       const [actionError, setActionError] = React.useState('')
       const [notice, setNotice] = React.useState('')
@@ -1111,9 +1119,17 @@ window.__ModuleLoader__.load({
         const seq = requestSeq.current + 1
         requestSeq.current = seq
         try {
-          const [snapshot, nodes] = await Promise.all([meshCall('/status'), meshCall('/nodes')])
+          const [snapshot, nodes, audit] = await Promise.all([
+            meshCall('/status'),
+            meshCall('/nodes'),
+            meshCall('/audit?direction=all&limit=3').catch(() => ({ items: [] })),
+          ])
           if (seq !== requestSeq.current) return
-          setState({ status: 'ready', error: '', snapshot, nodes: Array.isArray(nodes) ? nodes : [] })
+          setState({
+            status: 'ready', error: '', snapshot,
+            nodes: Array.isArray(nodes) ? nodes : [],
+            audit: Array.isArray(audit && audit.items) ? audit.items : [],
+          })
           const nodeName = snapshot && snapshot.node && typeof snapshot.node.name === 'string' ? snapshot.node.name : ''
           const resolvedName = snapshot && typeof snapshot.deviceName === 'string' && snapshot.deviceName.trim() !== ''
             ? snapshot.deviceName
@@ -1541,6 +1557,23 @@ window.__ModuleLoader__.load({
               onClick: () => { void unpair() },
             }, text.mesh.unpair))))
 
+      const auditCard = h('section', { className: 'dsh-orb-set-card' },
+        cardHead('history', text.mesh.auditTitle, null),
+        h('div', { className: 'dsh-orb-set-card-body' },
+          h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.auditHint),
+          state.audit.length === 0
+            ? h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.auditEmpty)
+            : h('div', { className: 'dsh-orb-mesh-devices' },
+                ...state.audit.map((entry) => h('div', { className: 'dsh-orb-set-field-hint', key: entry.id },
+                  `${new Date(entry.timestamp).toLocaleString()} · ${entry.direction === 'outbound' ? '→' : '←'} ${entry.peerDeviceName || entry.peerNodeId} · ${entry.purpose}`))),
+          h('div', { className: 'dsh-orb-set-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-orb-set-button',
+              disabled: busy,
+              onClick: () => { void openMeshWindow() },
+            }, text.mesh.auditOpen))))
+
       return h('div', { className: 'dsh-orb-set dsh-orb-mesh' },
         h('header', { className: 'dsh-orb-set-hero' },
           h('span', { className: 'dsh-orb-set-hero-icon', 'aria-hidden': 'true' }, orbIcon('mesh')),
@@ -1573,7 +1606,9 @@ window.__ModuleLoader__.load({
         notice
           ? h('p', { className: 'dsh-orb-set-banner', role: 'status' }, notice)
           : null,
-        snap === null ? null : paired ? pairedCard : pairCard)
+        snap === null ? null : paired
+          ? h(React.Fragment, null, pairedCard, auditCard)
+          : pairCard)
     }
 
     function OrbSettingsSection(props) {

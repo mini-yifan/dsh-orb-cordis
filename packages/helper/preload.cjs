@@ -29,6 +29,12 @@ contextBridge.exposeInMainWorld('dshOrb', {
   answerQuestion(id, answers) {
     ipcRenderer.send('orb:question-answer', { id, answers })
   },
+  answerApproval(id, outcome) {
+    ipcRenderer.send('orb:approval-answer', { id, outcome })
+  },
+  cancelApproval(id) {
+    ipcRenderer.send('orb:approval-cancel', id)
+  },
   cancelQuestion(id) {
     ipcRenderer.send('orb:question-cancel', id)
   },
@@ -118,6 +124,15 @@ contextBridge.exposeInMainWorld('dshOrb', {
   },
   onQuestionError(callback) {
     ipcRenderer.on('orb:question-error', (_event, payload) => callback(payload))
+  },
+  onApproval(callback) {
+    ipcRenderer.on('orb:approval', (_event, approval) => callback(approval))
+  },
+  onApprovalClear(callback) {
+    ipcRenderer.on('orb:approval-clear', (_event, id) => callback(id))
+  },
+  onApprovalError(callback) {
+    ipcRenderer.on('orb:approval-error', (_event, payload) => callback(payload))
   },
   onHistory(callback) {
     ipcRenderer.on('orb:history', (_event, items) => callback(items))

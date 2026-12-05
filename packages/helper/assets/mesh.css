@@ -791,3 +791,119 @@ body[data-ds-dark-theme] .mesh-session.is-active {
     text-overflow: ellipsis;
   }
 }
+/* Access-log view: a single full-width section that replaces the two-column
+ * tree/detail grid while the 访问记录 toggle is active. */
+body.audit-view main {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.audit-view #mesh-side,
+body.audit-view #mesh-detail {
+  display: none;
+}
+
+#mesh-audit[hidden],
+#mesh-audit-empty[hidden] {
+  display: none;
+}
+
+#mesh-audit {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+}
+
+.mesh-audit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mesh-audit-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.mesh-audit-head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted, #888);
+}
+
+.mesh-audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mesh-audit-filters button {
+  border: 1px solid var(--border, #ddd);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mesh-audit-filters button.is-active {
+  border-color: var(--accent, #333);
+  background: var(--accent, #333);
+  color: var(--bg, #fff);
+}
+
+#mesh-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mesh-audit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.mesh-audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.mesh-audit-time {
+  color: var(--muted, #888);
+  white-space: nowrap;
+}
+
+.mesh-audit-direction {
+  font-weight: 600;
+}
+
+.mesh-audit-purpose {
+  flex: 1 1 200px;
+}
+
+.mesh-audit-target {
+  color: var(--muted, #888);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mesh-audit-result {
+  font-size: 11px;
+}
+
+#mesh-audit-empty {
+  color: var(--muted, #888);
+  font-size: 12px;
+}

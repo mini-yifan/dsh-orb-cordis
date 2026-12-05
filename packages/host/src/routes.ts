@@ -644,6 +644,23 @@ async function handleMesh(
       sendJson(res, 200, mesh.tasks())
       return
     }
+    if (method === 'GET' && rest === '/audit') {
+      const direction = url.searchParams.get('direction') ?? 'all'
+      if (direction !== 'all' && direction !== 'outbound' && direction !== 'inbound') {
+        throw new MeshRequestError(400, 'invalid_direction', '互联记录筛选参数无效')
+      }
+      const peerNodeId = url.searchParams.get('peerNodeId') ?? undefined
+      sendJson(res, 200, await mesh.auditList({
+        direction,
+        ...(peerNodeId === undefined ? {} : { peerNodeId }),
+        limit: integerParam(url, 'limit') ?? 100,
+      }))
+      return
+    }
+    if (method === 'DELETE' && rest === '/audit') {
+      sendJson(res, 200, await mesh.auditClear())
+      return
+    }
     if (method === 'GET' && rest === '/prefs') {
       sendJson(res, 200, mesh.prefs())
       return

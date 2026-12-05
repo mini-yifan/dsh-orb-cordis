@@ -68,6 +68,7 @@ describe('orb-host plugin', () => {
     assert.deepEqual(started.routes, [{ kind: 'prefix', path: '/.dsh-orb' }])
     assert.deepEqual(started.provided, ['computerUseOverlayGuard', 'orbCodeAgentModel', 'orbCoordinateMode'])
     assert.equal(started.listeners.some((item) => item.name === 'user-questions/request' && item.prepend === true), true)
+    assert.equal(started.listeners.some((item) => item.name === 'approval/request' && item.prepend === true), true)
     assert.equal(started.listeners.some((item) => item.name === 'session/created'), true)
     assert.equal(errors.some((line) => line.includes('token=') || line.includes('secret')), false)
     assert.equal(errors.some((line) => line.includes('helper socket')), false)

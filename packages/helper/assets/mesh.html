@@ -20,12 +20,29 @@
       </div>
       <div class="mesh-actions">
         <button id="mesh-refresh" type="button">刷新</button>
+        <button id="mesh-audit-toggle" type="button">访问记录</button>
         <button id="mesh-settings" type="button">设置</button>
         <button id="mesh-stop-all" type="button" class="mesh-danger">停止所有远程任务</button>
       </div>
     </header>
     <p id="mesh-toast" role="status" hidden></p>
     <main>
+      <section id="mesh-audit" hidden>
+        <header class="mesh-audit-head">
+          <div>
+            <h2 id="mesh-audit-title">互联访问记录</h2>
+            <p id="mesh-audit-subtitle">只记录时间、设备、任务目的、操作与结果，不保存文件内容。</p>
+          </div>
+          <button id="mesh-audit-clear" type="button" class="mesh-danger">清空</button>
+        </header>
+        <div id="mesh-audit-filters" class="mesh-audit-filters" role="group" aria-label="筛选方向">
+          <button type="button" data-direction="all" class="is-active">全部</button>
+          <button type="button" data-direction="outbound">本机访问其他设备</button>
+          <button type="button" data-direction="inbound">其他设备访问本机</button>
+        </div>
+        <div id="mesh-audit-list" role="list"></div>
+        <p id="mesh-audit-empty" hidden>暂无互联访问记录。</p>
+      </section>
       <aside id="mesh-side">
         <div id="mesh-tree" role="tree" aria-label="设备、工作区与会话"></div>
       </aside>

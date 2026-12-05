@@ -39,6 +39,12 @@ const state = {
   creatingWorkspaceKey: null,
   /** Bookmark click target waiting until the tree contains that Session. */
   pendingOpen: null,
+  /** Access-log view state (FR-5). */
+  auditView: false,
+  auditDirection: 'all',
+  audit: [],
+  auditTotal: 0,
+  auditBusy: false,
 }
 
 const els = {
@@ -65,6 +71,14 @@ const els = {
   send: document.getElementById('mesh-send'),
   empty: document.getElementById('mesh-empty'),
   toast: document.getElementById('mesh-toast'),
+  auditToggle: document.getElementById('mesh-audit-toggle'),
+  auditSection: document.getElementById('mesh-audit'),
+  auditTitle: document.getElementById('mesh-audit-title'),
+  auditSubtitle: document.getElementById('mesh-audit-subtitle'),
+  auditClear: document.getElementById('mesh-audit-clear'),
+  auditFilters: document.getElementById('mesh-audit-filters'),
+  auditList: document.getElementById('mesh-audit-list'),
+  auditEmpty: document.getElementById('mesh-audit-empty'),
 }
 
 let toastTimer
@@ -486,6 +500,21 @@ async function stopCurrent() {
   }
 }
 
+/** Clear the local audit log after a confirmation (FR-5.3). */
+async function clearAudit() {
+  const question = t('确定清空全部互联访问记录吗？', 'Clear all interconnect access records?')
+  if (typeof window.confirm === 'function' && !window.confirm(question)) return
+  try {
+    await request('DELETE', '/audit')
+    state.audit = []
+    state.auditTotal = 0
+    toast(t('访问记录已清空', 'Access log cleared'))
+    render()
+  } catch (error) {
+    showError(error)
+  }
+}
+
 async function stopAllRemoteTasks() {
   const sessions = peerTreeNow().sessions.filter((session) => isTaskSession(session) && canControlSession(session))
   if (sessions.length === 0) {
@@ -542,6 +571,73 @@ function render() {
   renderTree()
   renderDetail()
   renderError()
+  renderAudit()
+}
+
+/** Fetch and render the lightweight interconnect audit log (FR-5). */
+async function loadAudit() {
+  if (state.auditBusy) return
+  state.auditBusy = true
+  try {
+    const query = `/audit?direction=${encodeURIComponent(state.auditDirection)}&limit=200`
+    const page = await request('GET', query)
+    state.audit = Array.isArray(page?.items) ? page.items : []
+    state.auditTotal = typeof page?.total === 'number' ? page.total : state.audit.length
+  } catch (error) {
+    showError(error)
+  } finally {
+    state.auditBusy = false
+    renderAudit()
+  }
+}
+
+const AUDIT_KIND_LABELS = {
+  fs_read: () => t('读取', 'Read'),
+  fs_write: () => t('写入', 'Write'),
+  fs_transfer: () => t('传输', 'Transfer'),
+  fs_manage: () => t('变更', 'Manage'),
+  exec: () => t('命令', 'Command'),
+}
+
+function auditOutcomeLabel(entry) {
+  if (entry.outcome === 'rejected') return t('用户拒绝', 'Rejected by user')
+  if (entry.outcome === 'permission_denied') return t('权限不足', 'Permission denied')
+  if (entry.outcome === 'error') return t('失败', 'Failed')
+  return t('成功', 'OK')
+}
+
+function renderAudit() {
+  document.body.classList.toggle('audit-view', state.auditView)
+  els.auditSection.hidden = !state.auditView
+  els.auditToggle.classList.toggle('is-active', state.auditView)
+  if (!state.auditView) return
+  const kindLabel = (entry) => (AUDIT_KIND_LABELS[entry.kind] ?? (() => entry.kind))()
+  for (const button of els.auditFilters.querySelectorAll('button')) {
+    button.classList.toggle('is-active', button.dataset.direction === state.auditDirection)
+  }
+  els.auditList.replaceChildren()
+  els.auditEmpty.hidden = state.audit.length > 0
+  for (const entry of state.audit) {
+    const card = element('div', 'mesh-audit-item')
+    card.setAttribute('role', 'listitem')
+    const row = element('div', 'mesh-audit-row')
+    const time = element('span', 'mesh-audit-time', new Date(entry.timestamp).toLocaleString(zh() ? 'zh-CN' : 'en'))
+    const direction = element('span', 'mesh-audit-direction', entry.direction === 'outbound'
+      ? t('本机访问其他设备', 'Outbound')
+      : t('其他设备访问本机', 'Inbound'))
+    const purpose = element('span', 'mesh-audit-purpose', String(entry.purpose ?? ''))
+    row.append(time, direction, purpose)
+    const meta = element('div', 'mesh-audit-row')
+    const device = element('span', '', entry.direction === 'outbound'
+      ? `→ ${entry.peerDeviceName ?? ''}` : `← ${entry.peerDeviceName ?? ''}`)
+    const action = element('span', '', `${kindLabel(entry)} · ${entry.action ?? ''}`)
+    const result = element('span', 'mesh-audit-result',
+      `${auditOutcomeLabel(entry)}${entry.errorCode ? ` (${entry.errorCode})` : ''}`)
+    meta.append(device, action, result)
+    const target = element('div', 'mesh-audit-target', String(entry.targetSummary ?? ''))
+    card.append(row, meta, target)
+    els.auditList.append(card)
+  }
 }
 
 function renderChrome() {
@@ -549,8 +645,18 @@ function renderChrome() {
   document.title = t('互联', 'Interconnect')
   els.title.textContent = t('互联', 'Interconnect')
   els.refresh.textContent = t('刷新', 'Refresh')
+  els.auditToggle.textContent = t('访问记录', 'Access log')
   els.settings.textContent = t('设置', 'Settings')
   els.stopAll.textContent = t('停止所有远程任务', 'Stop all remote tasks')
+  els.auditTitle.textContent = t('互联访问记录', 'Interconnect access log')
+  els.auditSubtitle.textContent = t('只记录时间、设备、任务目的、操作与结果，不保存文件内容。',
+    'Only time, devices, task purpose, operation and result are stored — never file contents.')
+  els.auditClear.textContent = t('清空', 'Clear')
+  els.auditEmpty.textContent = t('暂无互联访问记录。', 'No interconnect access records yet.')
+  const labels = { all: t('全部', 'All'), outbound: t('本机访问其他设备', 'Outbound'), inbound: t('其他设备访问本机', 'Inbound') }
+  for (const button of els.auditFilters.querySelectorAll('button')) {
+    button.textContent = labels[button.dataset.direction] ?? button.dataset.direction
+  }
   els.inputLabel.textContent = t('输入指令', 'Command')
   els.stop.textContent = t('停止', 'Stop')
   els.send.textContent = t('发送', 'Send')
@@ -964,6 +1070,19 @@ function renderError() {
 if (typeof api?.onAppearance === 'function') api.onAppearance(applyAppearance)
 if (typeof api?.onOpenSession === 'function') api.onOpenSession((target) => { void applyOpenTarget(target) })
 els.refresh.addEventListener('click', () => { void load() })
+els.auditToggle.addEventListener('click', () => {
+  state.auditView = !state.auditView
+  render()
+  if (state.auditView) void loadAudit()
+})
+els.auditFilters.addEventListener('click', (event) => {
+  const button = event.target instanceof Element ? event.target.closest('button[data-direction]') : null
+  if (button === null) return
+  state.auditDirection = button.dataset.direction ?? 'all'
+  render()
+  void loadAudit()
+})
+els.auditClear.addEventListener('click', () => { void clearAudit() })
 els.settings.addEventListener('click', () => { api?.openSettings?.() })
 els.stopAll.addEventListener('click', () => { void stopAllRemoteTasks() })
 els.stop.addEventListener('click', () => { void stopCurrent() })

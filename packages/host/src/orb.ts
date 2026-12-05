@@ -184,6 +184,14 @@ export interface OrbContext {
     options?: { readonly prepend?: boolean },
   ): (() => void) | void
   on(
+    name: 'approval/request',
+    listener: (
+      request: ApprovalRequest,
+      next: () => Promise<ApprovalOutcome>,
+    ) => Promise<ApprovalOutcome>,
+    options?: { readonly prepend?: boolean },
+  ): (() => void) | void
+  on(
     name: 'session/created',
     listener: (session: { readonly header?: { readonly cwd?: string; readonly agentPreset?: string } }) => void,
   ): (() => void) | void
@@ -206,6 +214,34 @@ interface QuestionRequest {
   readonly questions?: unknown
   readonly agent?: { readonly id?: unknown }
   readonly signal?: AbortSignal
+}
+
+/** `approval/request` waterfall payload from the DSH approval service. */
+type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+
+interface ApprovalRequest {
+  readonly agent?: { readonly id?: unknown }
+  readonly toolName?: string
+  readonly callId?: string
+  readonly reason?: string
+  readonly displayReason?: { readonly en?: string; readonly [locale: string]: string | undefined }
+  readonly signal?: AbortSignal
+}
+
+interface ShownApproval {
+  readonly id: string
+  readonly title: string
+  readonly purpose: string
+  readonly device: string
+  readonly operation: string
+  readonly target: string
+  readonly extra?: string
+}
+
+interface PendingApproval {
+  readonly id: string
+  readonly resolve: (outcome: ApprovalOutcome) => void
+  readonly next: () => Promise<ApprovalOutcome>
 }
 
 /** One background Code session as the code-agent plugin's registry reports it. */
@@ -394,6 +430,9 @@ export class OrbRuntime {
   private readonly blockOrder: string[] = []
   private pending: PendingQuestion | undefined
   private questionBody: readonly ShownQuestion[] | undefined
+  /** A direct-FS/Exec confirmation card (separate from question cards). */
+  private pendingApproval: PendingApproval | undefined
+  private approvalBody: ShownApproval | undefined
   private turnRunning = false
   private turnInterrupted = false
   /** Bumped every time a turn starts; stopTurn uses it to spot a turn that replaced its own. */
@@ -833,6 +872,7 @@ export class OrbRuntime {
     this.stopBalancePoll()
     this.clearDirty()
     this.handQuestionBack()
+    this.handApprovalBack()
     this.server?.close()
     this.server = undefined
     for (const socket of this.sockets) socket.destroy()
@@ -863,6 +903,21 @@ export class OrbRuntime {
       return typeof dispose === 'function' ? dispose : () => {}
     } catch (error) {
       console.error(`dsh-orb: question listener failed: ${error instanceof Error ? error.message : String(error)}`)
+      return () => {}
+    }
+  }
+
+  /** Claim cross-device operation approvals for this orb session (TD-2). */
+  attachApprovals(): () => void {
+    try {
+      const dispose = this.ctx.on(
+        'approval/request',
+        (request, next) => this.onApproval(request, next),
+        { prepend: true },
+      )
+      return typeof dispose === 'function' ? dispose : () => {}
+    } catch (error) {
+      console.error(`dsh-orb: approval listener failed: ${error instanceof Error ? error.message : String(error)}`)
       return () => {}
     }
   }
@@ -918,6 +973,8 @@ export class OrbRuntime {
         if (isPrompt(message)) void this.onPrompt(message.text, message.lassoId)
         else if (isQuestionAnswer(message)) this.onQuestionAnswer(message.id, message.answers)
         else if (isQuestionCancel(message)) this.onQuestionCancel(message.id)
+        else if (isApprovalAnswer(message)) this.onApprovalAnswer(message.id, message.outcome)
+        else if (isApprovalCancel(message)) this.onApprovalAnswer(message.id, 'rejected')
         else this.onControl(message, socket)
       }
     })
@@ -930,6 +987,7 @@ export class OrbRuntime {
         // page would start unpinned while voice kept listening for commands.
         this.voice.setPinned(false)
         this.handQuestionBack()
+        this.handApprovalBack()
         this.helperPid = undefined
         this.selection.stop()
         this.foreground.stop()
@@ -978,6 +1036,7 @@ export class OrbRuntime {
     this.send(socket, { type: 'voice-speech', open: this.voice.speaking() })
     if (Object.keys(this.appearance).length > 0) this.send(socket, { type: 'appearance', ...this.appearance })
     if (this.pending) this.send(socket, this.questionPayload(this.pending.id))
+    if (this.approvalBody) this.send(socket, { type: 'approval', ...this.approvalBody })
     void this.publishChrome()
     this.selection.sync()
     this.foreground.start()
@@ -1764,6 +1823,98 @@ export class OrbRuntime {
 
   private questionPayload(id: string): { type: 'question'; id: string; questions: readonly ShownQuestion[] } {
     return { type: 'question', id, questions: this.questionBody ?? [] }
+  }
+
+  /**
+   * Show a cross-device operation confirmation card on the ball. The Card is
+   * built from the host-supplied `displayReason` (never interpreted): the
+   * initiator's remote-direct-tools already composed 任务/设备/操作/对象 lines.
+   * When no ball is attached we delegate to the next waterfall listener, which
+   * is the main window; with no responder at all the tool fails closed.
+   */
+  private onApproval(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>): Promise<ApprovalOutcome> {
+    const agentId = typeof request.agent?.id === 'string' ? request.agent.id : ''
+    if (this.sockets.size === 0 || !this.sessionId || agentId !== this.sessionId || this.pendingApproval !== undefined) {
+      return next()
+    }
+    const reason = this.approvalText(request)
+    const id = randomUUID()
+    const shown: ShownApproval = {
+      id,
+      title: reason.title,
+      purpose: reason.purpose,
+      device: reason.device,
+      operation: reason.operation,
+      target: reason.target,
+      ...(reason.extra === undefined ? {} : { extra: reason.extra }),
+    }
+    return new Promise((resolve) => {
+      this.pendingApproval = { id, resolve, next }
+      this.approvalBody = shown
+      this.broadcast({ type: 'approval', ...shown })
+      const signal = request.signal
+      const onAbort = () => this.failApproval('cancelled', id)
+      if (signal?.aborted) {
+        onAbort()
+        return
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
+  /** Parse the localized `displayReason` into card fields (data, not instructions). */
+  private approvalText(request: ApprovalRequest): Omit<ShownApproval, 'id'> {
+    const localized = request.displayReason?.['zh-CN'] ?? request.displayReason?.en ?? request.reason ?? ''
+    const lines = localized.split('\n').map(line => line.trim()).filter(Boolean)
+    const field = (prefix: string): string => {
+      const line = lines.find(value => value.startsWith(prefix))
+      return line === undefined ? '' : line.slice(prefix.length).trim()
+    }
+    return {
+      title: '跨设备操作确认',
+      purpose: field('任务：') || field('Task:') || localized.slice(0, 160),
+      device: field('目标设备：') || field('Target device:'),
+      operation: field('操作：') || field('Operation:'),
+      target: field('对象：') || field('Target:') || localized,
+      ...(lines.find(value => value.startsWith('目录：') || value.startsWith('Directory:')) === undefined
+        ? {}
+        : { extra: field('目录：') || field('Directory:') }),
+    }
+  }
+
+  private onApprovalAnswer(id: string, outcome: unknown): void {
+    const pending = this.pendingApproval
+    if (pending === undefined || pending.id !== id) return
+    const approved = outcome === 'allowed-once' || outcome === 'rejected'
+    if (!approved) {
+      this.broadcast({ type: 'approval-error', id, text: '审批结果无效' })
+      return
+    }
+    this.clearApproval()
+    console.error(`dsh-orb: approval ${outcome}`)
+    pending.resolve(outcome as ApprovalOutcome)
+  }
+
+  private failApproval(outcome: ApprovalOutcome, id = this.pendingApproval?.id): void {
+    const pending = this.pendingApproval
+    if (pending === undefined || pending.id !== id) return
+    this.clearApproval()
+    pending.resolve(outcome)
+  }
+
+  /** Ball gone / halt: give the answer back to the main window (or fail closed). */
+  private handApprovalBack(): void {
+    const pending = this.pendingApproval
+    if (pending === undefined) return
+    this.clearApproval()
+    void pending.next().then(pending.resolve, () => pending.resolve('unavailable'))
+  }
+
+  private clearApproval(): void {
+    const pending = this.pendingApproval
+    this.pendingApproval = undefined
+    this.approvalBody = undefined
+    if (pending !== undefined) this.broadcast({ type: 'approval-clear', id: pending.id })
   }
 
   private broadcast(message: unknown): void {
@@ -3135,6 +3286,18 @@ function isQuestionCancel(message: unknown): message is { type: 'question-cancel
   if (typeof message !== 'object' || message === null) return false
   const record = message as { type?: unknown; id?: unknown }
   return record.type === 'question-cancel' && typeof record.id === 'string'
+}
+
+function isApprovalAnswer(message: unknown): message is { type: 'approval-answer'; id: string; outcome: unknown } {
+  if (typeof message !== 'object' || message === null) return false
+  const record = message as { type?: unknown; id?: unknown }
+  return record.type === 'approval-answer' && typeof record.id === 'string'
+}
+
+function isApprovalCancel(message: unknown): message is { type: 'approval-cancel'; id: string } {
+  if (typeof message !== 'object' || message === null) return false
+  const record = message as { type?: unknown; id?: unknown }
+  return record.type === 'approval-cancel' && typeof record.id === 'string'
 }
 
 function isHistoryRow(record: Record<string, unknown>, orb: string): boolean {

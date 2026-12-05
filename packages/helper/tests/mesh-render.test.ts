@@ -400,6 +400,28 @@ function loadMeshPreload(): {
   return { api: exposed.dshMesh ?? {}, sent, invoked, listeners }
 }
 
+describe('interconnect access-log view (FR-5)', () => {
+  it('ships the audit section, direction filters and clear control', () => {
+    assert.match(html, /id="mesh-audit-toggle"/)
+    assert.match(html, /id="mesh-audit" hidden/)
+    assert.match(html, /data-direction="outbound"/)
+    assert.match(html, /data-direction="inbound"/)
+    assert.match(html, /id="mesh-audit-clear"/)
+    assert.match(css, /body\.audit-view main/)
+  })
+
+  it('fetches /audit by direction and clears via DELETE', () => {
+    assert.match(mesh, /\/audit\?direction=/)
+    assert.match(mesh, /request\('DELETE', '\/audit'\)/)
+    assert.match(mesh, /auditOutcomeLabel\(entry\)/)
+  })
+
+  it('widens the helper path/method allowlist for /audit', () => {
+    assert.match(main, /\|audit\)\$/) // MESH_PATH includes audit
+    assert.match(main, /record\.method !== 'DELETE'/) // DELETE is admitted
+  })
+})
+
 describe('mesh preload', () => {
   it('forwards allowlisted requests and the settings/section request only', async () => {
     const bridge = loadMeshPreload()

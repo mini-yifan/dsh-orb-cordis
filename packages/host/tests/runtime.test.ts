@@ -63,6 +63,10 @@ interface Harness {
     request: { agent?: { id?: string }; questions?: unknown },
     next: () => Promise<{ answers: { id: string; selected: string[] }[] }>,
   ) => Promise<{ answers: { id: string; selected: string[] }[] }>
+  approval: (
+    request: { agent?: { id?: string }; displayReason?: Record<string, string> },
+    next: () => Promise<string>,
+  ) => Promise<string>
   holdPrompt: () => void
   releasePrompt: () => void
   /** Hold the next cancel open so a test can act while stopTurn awaits it. */
@@ -115,6 +119,7 @@ function boot(extra: {
   let cancelError: Error | undefined
   let promptError: Error | undefined
   let question: Harness['question'] = async (_request, next) => next()
+  let approval: Harness['approval'] = async (_request, next) => next()
   let streamListener: ((payload: unknown) => void) | undefined
   const provided = new Map<string, unknown>()
   const replay: EventRow[] = [
@@ -235,6 +240,10 @@ function boot(extra: {
         assert.equal(options?.prepend, true)
         question = listener as Harness['question']
       }
+      if (name === 'approval/request') {
+        assert.equal(options?.prepend, true)
+        approval = listener as Harness['approval']
+      }
       if (name === 'agent/assistant-stream') {
         assert.equal(options?.global, true)
         streamListener = listener
@@ -255,6 +264,7 @@ function boot(extra: {
     ...extra.tcc === undefined ? {} : { tcc: extra.tcc },
   })
   runtime.attachQuestions()
+  runtime.attachApprovals()
   runtimes.push(runtime)
   return {
     runtime,
@@ -274,6 +284,7 @@ function boot(extra: {
       streamListener?.({ agent: { session: { id: sessionId } }, frame })
     },
     get question() { return question },
+    get approval() { return approval },
     holdPrompt() {
       promptGate = new Promise((resolve) => { releasePrompt = resolve })
     },
@@ -1328,6 +1339,57 @@ describe('ball control socket', { concurrency: 1 }, () => {
       harness.inject(sessionId, { type: 'turn/end', seq: 4, data: { turn: 1, reason: { kind: 'completed' } } })
       await waitFor(() => client.messages.some((message) => message.type === 'turn' && message.running === false))
     } finally {
+      client.socket.destroy()
+      harness.runtime.halt()
+    }
+  })
+
+  it('shows a cross-device approval card and resolves allow/reject on the ball', async () => {
+    const harness = boot()
+    harness.holdPrompt()
+    const client = await connect(harness.runtime)
+    try {
+      client.send({ type: 'new' })
+      await waitFor(() => client.messages.some((message) => message.type === 'session'))
+      const sessionId = (client.messages.find((message) => message.type === 'session') as { sessionId: string }).sessionId
+
+      const allowed = harness.approval({
+        agent: { id: sessionId },
+        displayReason: {
+          'zh-CN': '任务：把手机截图传到桌面\n目标设备：随身手机\n操作：覆盖已存在文件\n对象：/Users/x/Desktop/a.png',
+          en: 'Task: copy phone screenshot\nTarget device: phone\nOperation: overwrite\nTarget: /Users/x/Desktop/a.png',
+        },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.some((message) => message.type === 'approval'))
+      const card = client.messages.find((message) => message.type === 'approval') as {
+        id: string; purpose: string; device: string; operation: string; target: string
+      }
+      assert.equal(card.purpose, '把手机截图传到桌面')
+      assert.equal(card.device, '随身手机')
+      assert.equal(card.operation, '覆盖已存在文件')
+      assert.equal(card.target, '/Users/x/Desktop/a.png')
+      client.send({ type: 'approval-answer', id: card.id, outcome: 'allowed-once' })
+      assert.equal(await allowed, 'allowed-once')
+
+      const rejected = harness.approval({
+        agent: { id: sessionId },
+        displayReason: { 'zh-CN': '任务：删除临时目录\n目标设备：公司 Windows\n操作：删除\n对象：D:\\temp_logs', en: 'reject me' },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.filter((message) => message.type === 'approval').length > 1)
+      const second = client.messages.filter((message) => message.type === 'approval').at(-1) as { id: string }
+      client.send({ type: 'approval-answer', id: second.id, outcome: 'rejected' })
+      assert.equal(await rejected, 'rejected')
+
+      // A request from another session delegates to the main window.
+      let deferred = false
+      const other = await harness.approval({ agent: { id: 'session-other' } }, async () => {
+        deferred = true
+        return 'unavailable'
+      })
+      assert.equal(deferred, true)
+      assert.equal(other, 'unavailable')
+    } finally {
+      harness.releasePrompt()
       client.socket.destroy()
       harness.runtime.halt()
     }

@@ -152,4 +152,23 @@ describe('real mesh service adapter', () => {
       name: '书房主机',
     }])
   })
+
+  it('passes auditList/auditClear through to the plugin service', async () => {
+    const entries = [{ id: 'a1', timestamp: 1, direction: 'inbound', purpose: '读文件' }]
+    const plugin = {
+      status: () => ({}), nodes: () => [], tree: async () => ({ nodes: [] }),
+      page: async () => ({ records: [], cursor: 0 }), prompt: async () => ({}), cancel: async () => ({}),
+      interactions: () => [], tasks: () => [], prefs: () => ({}), updatePrefs: () => ({}),
+      pair: async () => ({}), unpair: async () => undefined, rename: async () => ({}),
+      createTaskSession: async () => ({}), waitTask: async () => ({}),
+      auditList: async (query: unknown) => {
+        assert.deepEqual(query, { direction: 'inbound', limit: 5 })
+        return { items: entries, total: 1 }
+      },
+      auditClear: async () => ({ ok: true, cleared: 3 }),
+    }
+    const mesh = resolveMeshService({ get: () => plugin })
+    assert.deepEqual(await mesh.auditList({ direction: 'inbound', limit: 5 }), { items: entries, total: 1 })
+    assert.deepEqual(await mesh.auditClear(), { ok: true, cleared: 3 })
+  })
 })

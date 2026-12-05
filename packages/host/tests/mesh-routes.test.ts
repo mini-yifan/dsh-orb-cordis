@@ -365,4 +365,49 @@ describe('mesh bridge routes', () => {
 
     dispose()
   })
+
+  it('serves GET and DELETE /.dsh-orb/mesh/audit with direction filters', async () => {
+    const profile = join(root, 'profile-audit')
+    mkdirSync(profile, { recursive: true })
+    const store = new ProfileStore(profile)
+    const mesh = new MockMeshService(() => 1_700_000_000_000)
+    const control = {
+      helperAuthorized: (token: string) => tokensMatch(token, 'helper-secret'),
+      takeJump: () => null, confirmJump() {}, takeSettingsOpen: () => null, confirmSettingsOpen() {},
+      async publishChrome() {}, async setOverlayModel() {}, async setBackgroundModel() {},
+      async setSelectionEnabled() {}, async setMillifractionEnabled() {},
+      async setObservationFrameEnabled() {}, async setBallEnabled() {},
+      updateState: () => EMPTY_UPDATE_STATE, async checkUpdate() {}, installUpdate() {}, setAutoCheck() {},
+    } as unknown as OrbControl
+    let handler: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | undefined
+    const dispose = registerOrbRoutes({
+      ctx: {
+        webServer: {
+          register(route) { handler = route.handler; return () => { handler = undefined } },
+        },
+        connection: { admit: () => ({ peer: { id: 'local' } }) },
+        sessionController: { modelCatalog: () => ({ groups: [] }) },
+      },
+      store, tcc: new TccMonitor(), control, mesh,
+    })
+    assert.ok(handler)
+    const call = async (method: string, url: string) => {
+      const res = response()
+      await handler!(request(method, url, undefined, { 'x-dsh-orb-helper': 'helper-secret' }), res)
+      return { status: res.status, body: res.body.length === 0 ? null : JSON.parse(res.body.toString('utf8')) }
+    }
+    const all = await call('GET', '/.dsh-orb/mesh/audit?direction=all&limit=200')
+    assert.equal(all.status, 200)
+    assert.ok(Array.isArray(all.body.items))
+    assert.equal(all.body.total, all.body.items.length)
+    const inbound = await call('GET', '/.dsh-orb/mesh/audit?direction=inbound')
+    assert.equal(inbound.status, 200)
+    assert.ok(inbound.body.items.every((item: { direction: string }) => item.direction === 'inbound'))
+    const bad = await call('GET', '/.dsh-orb/mesh/audit?direction=sideways')
+    assert.equal(bad.status, 400)
+    const cleared = await call('DELETE', '/.dsh-orb/mesh/audit')
+    assert.equal(cleared.status, 200)
+    assert.deepEqual(cleared.body, { ok: true, cleared: 0 })
+    dispose()
+  })
 })

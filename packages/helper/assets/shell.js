@@ -64,6 +64,14 @@ const zh = {
   tccScreenName: '屏幕录制',
   tccScreenReason: '让 agent 看见当前窗口。',
   tccScreenPath: '系统设置 → 隐私与安全性 → 屏幕录制',
+  approvalEyebrow: '超级互联',
+  approveAllow: '允许本次',
+  approveReject: '拒绝',
+  approvalPurpose: '任务',
+  approvalDevice: '目标设备',
+  approvalOperation: '操作',
+  approvalTarget: '对象',
+  approvalDirectory: '目录',
   tccScreenOpen: '打开「屏幕录制」设置',
   tccAccessibilityName: '辅助功能',
   tccAccessibilityReason: '让 agent 点击和输入。',
@@ -130,6 +138,14 @@ const en = {
   tccScreenName: 'Screen Recording',
   tccScreenReason: 'Lets the agent see the current window.',
   tccScreenPath: 'System Settings → Privacy & Security → Screen Recording',
+  approvalEyebrow: 'Interconnect',
+  approveAllow: 'Allow once',
+  approveReject: 'Reject',
+  approvalPurpose: 'Task',
+  approvalDevice: 'Target device',
+  approvalOperation: 'Operation',
+  approvalTarget: 'Target',
+  approvalDirectory: 'Directory',
   tccScreenOpen: 'Open Screen Recording settings',
   tccAccessibilityName: 'Accessibility',
   tccAccessibilityReason: 'Lets the agent click and type.',
@@ -293,6 +309,18 @@ function main() {
   const questionSkip = document.querySelector('#question-skip')
   const questionContinue = document.querySelector('#question-continue')
   const questionCancel = document.querySelector('#question-cancel')
+  const approvalRoot = document.querySelector('#approval')
+  const approvalEyebrow = document.querySelector('#approval-eyebrow')
+  const approvalTitle = document.querySelector('#approval-title')
+  const approvalPurpose = document.querySelector('#approval-purpose')
+  const approvalDevice = document.querySelector('#approval-device')
+  const approvalOperation = document.querySelector('#approval-operation')
+  const approvalTarget = document.querySelector('#approval-target')
+  const approvalExtra = document.querySelector('#approval-extra')
+  const approvalExtraRow = document.querySelector('#approval-extra-row')
+  const approvalError = document.querySelector('#approval-error')
+  const approvalReject = document.querySelector('#approval-reject')
+  const approvalAllow = document.querySelector('#approval-allow')
   const historyList = document.querySelector('#history-list')
   const agentStrip = document.querySelector('#agent-strip')
   const status = document.querySelector('#status')
@@ -376,6 +404,8 @@ function main() {
   let agentItems = []
   let agentClock
   let pending
+  /** One cross-device approval card at a time; host correlates by id. */
+  let pendingApproval
   let sessionId = ''
   let avatarSrc = 'deepseek-avatar-square.gif'
   let historyItems = []
@@ -412,6 +442,14 @@ function main() {
     }
     questionCancel.textContent = messages.cancel
     questionSkip.textContent = messages.skip
+    approvalEyebrow.textContent = messages.approvalEyebrow
+    approvalReject.textContent = messages.approveReject
+    approvalAllow.textContent = messages.approveAllow
+    document.querySelector('#approval-purpose-label').textContent = messages.approvalPurpose
+    document.querySelector('#approval-device-label').textContent = messages.approvalDevice
+    document.querySelector('#approval-operation-label').textContent = messages.approvalOperation
+    document.querySelector('#approval-target-label').textContent = messages.approvalTarget
+    document.querySelector('#approval-extra-label').textContent = messages.approvalDirectory
     questionPrev.setAttribute('aria-label', messages.prev)
     questionNextNav.setAttribute('aria-label', messages.next)
     questionPrev.textContent = '‹'
@@ -2281,6 +2319,7 @@ function main() {
       setPermissionOpen(false)
     }
     syncQuestion()
+    syncApproval()
   }
 
   function setPermissionOpen(next) {
@@ -2462,6 +2501,69 @@ function main() {
     if (pending === undefined || pending.id !== id) return
     pending = undefined
     syncQuestion()
+    renderVoiceMeter()
+  }
+
+  function syncApproval() {
+    const showCard = pendingApproval !== undefined && !historyOpen
+    document.body.classList.toggle('approving', pendingApproval !== undefined)
+    approvalRoot.hidden = !showCard
+    transcript.hidden = historyOpen
+    if (showCard) renderApproval()
+    syncGif()
+  }
+
+  function renderApproval() {
+    const card = pendingApproval
+    if (card === undefined) return
+    approvalTitle.textContent = typeof card.title === 'string' ? card.title : messages.approvalEyebrow
+    approvalPurpose.textContent = typeof card.purpose === 'string' ? card.purpose : ''
+    approvalDevice.textContent = typeof card.device === 'string' && card.device !== '' ? card.device : '—'
+    approvalOperation.textContent = typeof card.operation === 'string' && card.operation !== '' ? card.operation : '—'
+    approvalTarget.textContent = typeof card.target === 'string' ? card.target : ''
+    const extra = typeof card.extra === 'string' ? card.extra : ''
+    approvalExtraRow.hidden = extra === ''
+    approvalExtra.textContent = extra
+    const hasError = typeof card.error === 'string' && card.error !== ''
+    approvalError.hidden = !hasError
+    approvalError.textContent = hasError ? card.error : ''
+    approvalAllow.disabled = card.busy === true
+    approvalReject.disabled = card.busy === true
+  }
+
+  function showApproval(payload) {
+    if (!payload || typeof payload.id !== 'string') return
+    if (pendingApproval?.id === payload.id) {
+      syncApproval()
+      return
+    }
+    pendingApproval = {
+      id: payload.id,
+      title: payload.title,
+      purpose: payload.purpose,
+      device: payload.device,
+      operation: payload.operation,
+      target: payload.target,
+      extra: payload.extra,
+      busy: false,
+    }
+    setHistoryOpen(false)
+    syncApproval()
+    renderVoiceMeter()
+    void setExpanded(true)
+  }
+
+  function answerApproval(outcome) {
+    if (pendingApproval === undefined || pendingApproval.busy) return
+    pendingApproval.busy = true
+    renderApproval()
+    api.answerApproval(pendingApproval.id, outcome)
+  }
+
+  function clearApproval(id) {
+    if (pendingApproval === undefined || pendingApproval.id !== id) return
+    pendingApproval = undefined
+    syncApproval()
     renderVoiceMeter()
   }
 
@@ -2854,6 +2956,8 @@ function main() {
   questionCancel.addEventListener('click', cancelQuestion)
   questionSkip.addEventListener('click', skipQuestion)
   questionContinue.addEventListener('click', continueFlow)
+  approvalAllow.addEventListener('click', () => { answerApproval('allowed-once') })
+  approvalReject.addEventListener('click', () => { answerApproval('rejected') })
   questionPrev.addEventListener('click', () => {
     if (pending === undefined || pending.busy || pending.index === 0) return
     pending.index -= 1
@@ -3081,6 +3185,14 @@ function main() {
     pending.busy = false
     pending.error = typeof payload.text === 'string' ? payload.text : messages.incomplete
     renderQuestion()
+  })
+  api.onApproval((payload) => { showApproval(payload) })
+  api.onApprovalClear((id) => { clearApproval(id) })
+  api.onApprovalError((payload) => {
+    if (pendingApproval === undefined || pendingApproval.id !== payload?.id) return
+    pendingApproval.busy = false
+    pendingApproval.error = typeof payload.text === 'string' ? payload.text : messages.incomplete
+    renderApproval()
   })
   syncGif()
   // A fresh page starts unpinned. Say so even when nothing changed here: the host may still

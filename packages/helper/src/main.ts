@@ -315,6 +315,19 @@ ipcMain.on('orb:question-cancel', (event, id) => {
   write({ type: 'question-cancel', id })
 })
 
+ipcMain.on('orb:approval-answer', (event, payload) => {
+  if (!fromBall(event)) return
+  if (typeof payload !== 'object' || payload === null) return
+  const record = payload as { id?: unknown; outcome?: unknown }
+  if (record.outcome !== 'allowed-once' && record.outcome !== 'rejected') return
+  write({ type: 'approval-answer', id: record.id, outcome: record.outcome })
+})
+
+ipcMain.on('orb:approval-cancel', (event, id) => {
+  if (!fromBall(event)) return
+  write({ type: 'approval-cancel', id })
+})
+
 ipcMain.on('orb:history', (event) => {
   if (!fromBall(event)) return
   write({ type: 'history' })
@@ -650,6 +663,18 @@ function deliver(message: unknown): void {
   }
   if (record.type === 'question-error') {
     win.webContents.send('orb:question-error', message)
+    return
+  }
+  if (record.type === 'approval') {
+    win.webContents.send('orb:approval', message)
+    return
+  }
+  if (record.type === 'approval-clear') {
+    win.webContents.send('orb:approval-clear', (record as { id?: unknown }).id)
+    return
+  }
+  if (record.type === 'approval-error') {
+    win.webContents.send('orb:approval-error', message)
     return
   }
   if (record.type === 'permission') {
@@ -1168,7 +1193,7 @@ function fetchAttachment(ref: ImageRef, thumb: boolean): Promise<{ mime: string;
 /* ----- Mesh window bridge ----- */
 
 interface MeshRequest {
-  method: 'GET' | 'POST' | 'PUT'
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   path: string
   body?: unknown
 }
@@ -1180,20 +1205,24 @@ interface MeshWireResponse {
 }
 
 /** Paths the Mesh page may reach. This mirrors the host's `/.dsh-orb/mesh/*` surface. */
-const MESH_PATH = /^\/(?:status|nodes|tree|events|interactions|tasks|prefs|pair|unpair|name)$|^\/sessions\/[^/]{1,200}\/create$|^\/sessions\/[^/]{1,200}\/[^/]{1,200}\/(?:page|stream|prompt|cancel)$|^\/interactions\/[^/]{1,200}\/answer$/
+const MESH_PATH = /^\/(?:status|nodes|tree|events|interactions|tasks|prefs|pair|unpair|name|audit)$|^\/sessions\/[^/]{1,200}\/create$|^\/sessions\/[^/]{1,200}\/[^/]{1,200}\/(?:page|stream|prompt|cancel)$|^\/interactions\/[^/]{1,200}\/answer$/
+
+/** `/audit` filters: direction, peerNodeId and limit. Everything else stays on the old `since` form. */
+const AUDIT_QUERY = /^(?:direction=(?:all|outbound|inbound))(?:&peerNodeId=[A-Za-z0-9._:-]{1,120})?(?:&limit=\d{1,4})?$/
 
 const MAX_MESH_RESPONSE_BYTES = 8 * 1024 * 1024
 
 function readMeshRequest(value: unknown): MeshRequest | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const record = value as { method?: unknown; path?: unknown; body?: unknown }
-  if (record.method !== 'GET' && record.method !== 'POST' && record.method !== 'PUT') return undefined
+  if (record.method !== 'GET' && record.method !== 'POST' && record.method !== 'PUT' && record.method !== 'DELETE') return undefined
   if (typeof record.path !== 'string' || record.path.length === 0 || record.path.length > 400) return undefined
   const parts = record.path.split('?')
   if (parts.length > 2) return undefined
   const path = parts[0] ?? ''
   const query = parts[1] ?? ''
-  if (query !== '' && !/^since=\d{1,12}$/.test(query)) return undefined
+  if (query !== '' && !/^since=\d{1,12}$/.test(query)
+    && !(path === '/audit' && AUDIT_QUERY.test(query))) return undefined
   if (!MESH_PATH.test(path)) return undefined
   if (record.body === undefined) return { method: record.method, path: query === '' ? path : `${path}?${query}` }
   if (record.method === 'GET') return undefined
