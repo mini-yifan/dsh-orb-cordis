@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -6,7 +6,8 @@ import type { UserMessage } from '@deepseek-ai/dsh-session'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import { apply, BACKGROUND_ROLE, inject, name, queuedTaskText, slugFromTask, STATUS_TOOL_NAME, STOP_TOOL_NAME, TOOL_NAME, uniqueDirectory } from '../src/code-agent.ts'
+import { apply, BACKGROUND_ROLE, inject, name, queuedTaskText, slugFromTask, STATUS_TOOL_NAME, STOP_TOOL_NAME, STOP_WAIT_MS, TOOL_NAME, uniqueDirectory } from '../src/code-agent.ts'
+import { sharedCodeAgentRegistry } from '../src/code-agent-registry.ts'
 import {
   COMPLETION_BODY_MAX_CHARS,
   watchCodeAgentCompletion,
@@ -422,9 +423,10 @@ function execute(
   args: Record<string, unknown>,
   agent: object | null = callerAgent(),
   toolName: string = TOOL_NAME,
+  signal: AbortSignal = SIGNAL,
 ) {
   return ctx.tools.execute({
-    signal: SIGNAL,
+    signal,
     callId: ToolCallId('code-agent-1'),
     name: toolName,
     arguments: args,
@@ -660,7 +662,11 @@ describe('code_agent plugin', () => {
     expect(POLICY).toContain('one short sentence of normal reply text')
     expect(POLICY).toContain('not reasoning')
     expect(POLICY).toContain('Never start that work with tools alone')
+    expect(POLICY).toContain('this computer')
+    expect(POLICY).toContain('device_agent')
     const schema = ctx.tools.schemas().find(entry => entry.name === TOOL_NAME)
+    expect(schema?.description).toContain('THIS computer')
+    expect(schema?.description).toContain('device_agent')
     expect(schema?.description).toContain('Omit session_id')
     expect(schema?.description).toContain('Pass session_id')
     expect(schema?.description).toContain('Do not pass a previous id')
@@ -1097,16 +1103,33 @@ describe('code_agent plugin', () => {
     expect(hidden.value).toEqual({ count: 0, tasks: [] })
   })
 
+  it('continues and interrupts without sessionController.inspect (DSH 0.2.x runtime)', async () => {
+    const caller = createFakeAgent(CALLER, { status: 'idle' })
+    const code = createFakeAgent(STANDARD, { status: 'running', preset: 'desktop', assistant: 'Updated without inspect.' })
+    const { ctx } = await setup({ live: new Map([[CALLER, caller], [STANDARD, code]]) })
+    const controller = ctx.get('sessionController') as { inspect?: unknown }
+    delete controller.inspect
+    await execute(ctx, { task: 'Initial task' })
+    const updated = await execute(ctx, { task: 'Updated task', session_id: STANDARD })
+    expect(updated.isError).toBe(false)
+    expect(updated.value).toEqual({
+      accepted: true,
+      created: false,
+      session_id: STANDARD,
+      interrupted: true,
+    })
+  })
+
   it('stops the running turn and queued follow-ups without deleting the session', async () => {
     const caller = createFakeAgent(CALLER, { status: 'idle' })
     const code = createFakeAgent(STANDARD, { status: 'running', assistant: 'Wrote the Word document.' })
     const { ctx, prompted } = await setup({ live: new Map([[CALLER, caller], [STANDARD, code]]) })
     await execute(ctx, { task: 'Write a Word document' })
-    await execute(ctx, { task: 'Make the font green', session_id: STANDARD })
+    await execute(ctx, { task: 'Make the font green', session_id: STANDARD, mode: 'queue' })
     expect(code.inbox.nextTurn).toHaveLength(2)
     const stopped = await execute(ctx, { session_id: STANDARD }, callerAgent(), STOP_TOOL_NAME)
     expect(stopped.isError).toBe(false)
-    expect(stopped.value).toEqual({ accepted: true, session_id: STANDARD })
+    expect(stopped.value).toEqual({ accepted: true, stopped: true, status: 'idle', session_id: STANDARD })
     expect(code.cancelCalls).toEqual([{ cause: { kind: 'user' } }])
     expect(code.inbox.nextTurn).toEqual([])
     expect(code.status).toBe('idle')
@@ -1117,6 +1140,95 @@ describe('code_agent plugin', () => {
     const foreign = await execute(ctx, { session_id: STANDARD_B }, callerAgent(), STOP_TOOL_NAME)
     expect(foreign.isError).toBe(true)
     expect(text(foreign)).toContain('this Computer Use agent started')
+  })
+
+  it('interrupts a running session by default when continuing with session_id', async () => {
+    const caller = createFakeAgent(CALLER, { status: 'idle' })
+    const code = createFakeAgent(STANDARD, { status: 'running', assistant: 'Updated version.' })
+    const { ctx, prompted } = await setup({ live: new Map([[CALLER, caller], [STANDARD, code]]) })
+    await execute(ctx, { task: 'Make a gobang game' })
+    expect(code.inbox.nextTurn).toHaveLength(1)
+    const updated = await execute(ctx, { task: 'Make it blue with sound effects', session_id: STANDARD })
+    expect(updated.isError).toBe(false)
+    expect(updated.value).toEqual({
+      accepted: true,
+      created: false,
+      session_id: STANDARD,
+      interrupted: true,
+    })
+    expect(text(updated)).toContain('Interrupted the previous step')
+    expect(code.cancelCalls).toEqual([{ cause: { kind: 'user' } }])
+    // Old queued prompt was cleared before the updated task was enqueued.
+    expect(code.inbox.nextTurn).toHaveLength(1)
+    expect(prompted).toHaveLength(2)
+    expect(caller.followups).toEqual([])
+  })
+
+  it('reports honestly when code_agent_stop times out or agents registry is unavailable', async () => {
+    vi.useFakeTimers()
+    try {
+      const caller = createFakeAgent(CALLER, { status: 'idle' })
+      const stubborn = createFakeAgent(STANDARD, { status: 'running' })
+      // Override cancel so the agent remains running instead of settling immediately.
+      stubborn.cancel = (cause, cancelOptions) => {
+        if (cancelOptions === undefined) stubborn.cancelCalls.push({ cause })
+        else stubborn.cancelCalls.push({ cause, options: cancelOptions })
+      }
+      const { ctx } = await setup({ live: new Map([[CALLER, caller], [STANDARD, stubborn]]) })
+      await execute(ctx, { task: 'Long command' })
+      const stopPromise = execute(ctx, { session_id: STANDARD }, callerAgent(), STOP_TOOL_NAME)
+      await vi.advanceTimersByTimeAsync(STOP_WAIT_MS + 50)
+      const stopped = await stopPromise
+      expect(stopped.isError).toBe(false)
+      expect(stopped.value).toEqual({
+        accepted: true,
+        stopped: false,
+        status: 'running',
+        session_id: STANDARD,
+      })
+      expect(text(stopped)).toContain('still stopping')
+      expect(text(stopped)).not.toContain('The session is idle')
+      expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
+      expect(ctx.tools.executionMode({
+        signal: SIGNAL,
+        callId: ToolCallId('stop-mode-1'),
+        name: STOP_TOOL_NAME,
+        arguments: { session_id: STANDARD },
+      })).toEqual({ kind: 'exclusive' })
+
+      const noAgents = await setup()
+      await execute(noAgents.ctx, { task: 'Without registry' })
+      const unverified = await execute(noAgents.ctx, { session_id: STANDARD }, callerAgent(), STOP_TOOL_NAME)
+      expect(unverified.isError).toBe(false)
+      expect(unverified.value).toEqual({
+        accepted: false,
+        stopped: false,
+        status: 'unknown',
+        session_id: STANDARD,
+      })
+      expect(text(unverified)).toContain('Could not verify stop')
+      expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('aborts without queueing when the caller aborts during interrupt wait', async () => {
+    const caller = createFakeAgent(CALLER, { status: 'idle' })
+    const stubborn = createFakeAgent(STANDARD, { status: 'running' })
+    const abort = new AbortController()
+    stubborn.cancel = (cause, cancelOptions) => {
+      if (cancelOptions === undefined) stubborn.cancelCalls.push({ cause })
+      else stubborn.cancelCalls.push({ cause, options: cancelOptions })
+      abort.abort()
+    }
+    const { ctx, prompted } = await setup({ live: new Map([[CALLER, caller], [STANDARD, stubborn]]) })
+    await execute(ctx, { task: 'Long command' })
+    const result = await execute(ctx, { task: 'Updated command', session_id: STANDARD }, callerAgent(), TOOL_NAME, abort.signal)
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('aborted while interrupting')
+    expect(prompted).toHaveLength(1)
+    expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
   })
 
   it('does not deliver a completion notice after stop', async () => {

@@ -1527,3 +1527,130 @@ body:not(.running):not(.voice-hold) #stop {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Cross-device operation confirmation card (Direct FS & Exec, TD-2). The card
+ * carries host-supplied text only; shell.js never interprets it as markup. */
+#approval {
+  flex: 0 0 auto;
+  max-height: 65%;
+  overflow: auto;
+  padding-top: 36px;
+}
+
+body.expand-down #approval {
+  padding-top: 0;
+  padding-bottom: 36px;
+}
+
+#approval[hidden] {
+  display: none;
+}
+
+body.approving #composer,
+body.approving #selection-chip,
+body.approving #lasso-chip,
+body.approving #lasso-ball {
+  visibility: hidden;
+}
+
+.approval-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--white);
+}
+
+.approval-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#approval-eyebrow {
+  margin: 0;
+  color: var(--pin);
+  font-size: 11px;
+}
+
+#approval-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--black);
+}
+
+.approval-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.approval-fields > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.approval-fields[hidden],
+.approval-fields > div[hidden] {
+  display: none;
+}
+
+.approval-fields dt {
+  color: var(--pin);
+  font-size: 11px;
+}
+
+.approval-fields dd {
+  margin: 0;
+  color: var(--black);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#approval-error {
+  margin: 0;
+  color: var(--pin);
+  font-size: 11px;
+}
+
+#approval-error[hidden] {
+  display: none;
+}
+
+.approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#approval-reject,
+#approval-allow {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--black);
+  background: var(--white);
+  cursor: pointer;
+}
+
+#approval-allow {
+  border-color: var(--black);
+  color: var(--white);
+  background: var(--black);
+}
+
+#approval-reject:disabled,
+#approval-allow:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

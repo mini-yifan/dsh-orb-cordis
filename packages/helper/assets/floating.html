@@ -57,6 +57,26 @@
           </footer>
         </div>
       </div>
+      <div id="approval" hidden>
+        <div class="approval-card">
+          <header class="approval-heading">
+            <p id="approval-eyebrow"></p>
+            <h2 id="approval-title"></h2>
+          </header>
+          <dl class="approval-fields">
+            <div><dt id="approval-purpose-label"></dt><dd id="approval-purpose"></dd></div>
+            <div><dt id="approval-device-label"></dt><dd id="approval-device"></dd></div>
+            <div><dt id="approval-operation-label"></dt><dd id="approval-operation"></dd></div>
+            <div><dt id="approval-target-label"></dt><dd id="approval-target"></dd></div>
+            <div id="approval-extra-row" hidden><dt id="approval-extra-label"></dt><dd id="approval-extra"></dd></div>
+          </dl>
+          <p id="approval-error" role="status" hidden></p>
+          <footer class="approval-actions">
+            <button id="approval-reject" type="button"></button>
+            <button id="approval-allow" type="button"></button>
+          </footer>
+        </div>
+      </div>
       <div id="history-list" role="listbox" hidden></div>
       <div id="tcc-gate" hidden>
         <button id="tcc-dismiss" type="button"></button>

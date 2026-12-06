@@ -400,6 +400,35 @@ function loadMeshPreload(): {
   return { api: exposed.dshMesh ?? {}, sent, invoked, listeners }
 }
 
+describe('interconnect access-log view (FR-5)', () => {
+  it('ships the audit section, direction filters and clear control', () => {
+    assert.match(html, /id="mesh-audit-toggle"/)
+    assert.match(html, /id="mesh-audit" hidden/)
+    assert.match(html, /data-direction="outbound"/)
+    assert.match(html, /data-direction="inbound"/)
+    assert.match(html, /id="mesh-audit-clear"/)
+    assert.match(css, /body\.audit-view main/)
+  })
+
+  it('fetches /audit by direction and clears via DELETE', () => {
+    assert.match(mesh, /\/audit\?direction=/)
+    assert.match(mesh, /request\('DELETE', '\/audit'\)/)
+    assert.match(mesh, /auditOutcomeLabel\(entry\)/)
+  })
+
+  it('widens the helper path/method allowlist for /audit', () => {
+    assert.match(main, /\|audit\)\$/) // MESH_PATH includes audit
+    assert.match(main, /record\.method !== 'DELETE'/) // DELETE is admitted
+  })
+
+  it('exits auditView on bookmark open, refreshes active audit view, and surfaces errors via toast', () => {
+    assert.match(mesh, /async function applyOpenTarget[\s\S]*?state\.auditView = false/)
+    assert.match(mesh, /els\.refresh\.addEventListener\('click'[\s\S]*?state\.auditView[\s\S]*?loadAudit\(\)/)
+    assert.match(mesh, /async function loadAudit\(\)[\s\S]*?const seq = \+\+auditSeq[\s\S]*?if \(seq !== auditSeq\) return[\s\S]*?toast\(errorText\(error\)\)/)
+    assert.match(mesh, /async function clearAudit\(\)[\s\S]*?auditSeq \+= 1[\s\S]*?toast\(errorText\(error\)\)/)
+  })
+})
+
 describe('mesh preload', () => {
   it('forwards allowlisted requests and the settings/section request only', async () => {
     const bridge = loadMeshPreload()

@@ -85,6 +85,7 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
   console.error(`dsh-orb: version ${updater.state().currentVersion || 'unknown'}`)
   ctx.effect(() => {
     const detachQuestions = runtime.attachQuestions()
+    const detachApprovals = runtime.attachApprovals()
     const detachPermissions = watchOrbPermissions(ctx, store)
     const detachRoutes = registerOrbRoutes({
       ctx, store, tcc, control: runtime,
@@ -125,6 +126,7 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
     return () => {
       cancelled = true
       detachQuestions()
+      detachApprovals()
       detachPermissions()
       detachRoutes()
       detachAppearance()

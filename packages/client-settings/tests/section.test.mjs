@@ -214,6 +214,7 @@ function loadSection(hooks = {}) {
       if (path === '/.dsh-orb/models') return json(catalog)
       if (path === '/.dsh-orb/mesh/status') return json(meshStatus)
       if (path === '/.dsh-orb/mesh/nodes') return json(meshNodes)
+      if (path.startsWith('/.dsh-orb/mesh/audit')) return json({ items: [], total: 0 })
       if (path === '/.dsh-orb/mesh/pair' && options.method === 'POST') {
         const body = JSON.parse(options.body)
         const node = { ...meshStatus.node, name: body.name || 'Mac1' }
@@ -1711,7 +1712,7 @@ describe('settings section', () => {
     view = page.renderMesh()
     assert.deepEqual(
       page.calls.filter((call) => String(call.path).startsWith('/.dsh-orb/mesh')).map((call) => call.path),
-      ['/.dsh-orb/mesh/status', '/.dsh-orb/mesh/nodes'],
+      ['/.dsh-orb/mesh/status', '/.dsh-orb/mesh/nodes', '/.dsh-orb/mesh/audit?direction=all&limit=3'],
     )
     assert.equal(find(view, (node) => node.children?.includes('尚未加入互联')).length, 1)
     assert.equal(find(view, (node) => node.children?.includes('静态假数据')).length, 0)

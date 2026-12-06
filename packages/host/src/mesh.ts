@@ -79,6 +79,37 @@ export interface MeshInteractionAnswer {
   answeredBy?: string
 }
 
+/** Lightweight interconnect audit record (design doc §3.3). Only metadata is stored. */
+export interface MeshAuditEntry {
+  id: string
+  timestamp: number
+  direction: 'outbound' | 'inbound'
+  localDeviceName: string
+  peerNodeId: string
+  peerDeviceName: string
+  actor: string
+  purpose: string
+  kind: string
+  action: string
+  targetSummary: string
+  bytes?: number
+  approval: string
+  outcome: string
+  errorCode?: string
+  durationMs?: number
+}
+
+export interface MeshAuditQuery {
+  direction?: 'all' | 'outbound' | 'inbound'
+  peerNodeId?: string
+  limit?: number
+}
+
+export interface MeshAuditPage {
+  items: MeshAuditEntry[]
+  total: number
+}
+
 /** 17 §7.4 */
 export interface DeviceTaskFile {
   name: string
@@ -164,6 +195,8 @@ export interface MeshService {
   interactions(): MeshInteraction[]
   answer(answer: MeshInteractionAnswer): MeshOk
   tasks(): DeviceTask[]
+  auditList(query?: MeshAuditQuery): MeshAuditPage | Promise<MeshAuditPage>
+  auditClear(): { ok: true; cleared: number } | Promise<{ ok: true; cleared: number }>
   prefs(): MeshPrefs
   setPrefs(patch: unknown): MeshPrefs
   pair(pairing: string, name?: string): MeshPairSuccess | Promise<MeshPairSuccess>
@@ -379,6 +412,24 @@ function mockTask(at: number): DeviceTask {
   }
 }
 
+const MOCK_AUDIT: MeshAuditEntry[] = [
+  {
+    id: 'audit-1', timestamp: Date.now() - 2 * 60_000,
+    direction: 'outbound', localDeviceName: '书房 Mac',
+    peerNodeId: 'node-phone', peerDeviceName: '随身手机', actor: 'orb-agent',
+    purpose: '查找手机昨日截图以识别订单号', kind: 'fs_read', action: 'list',
+    targetSummary: '/sdcard/Pictures/Screenshots', approval: 'auto_readonly', outcome: 'ok',
+  },
+  {
+    id: 'audit-2', timestamp: Date.now() - 26 * 60_000,
+    direction: 'inbound', localDeviceName: '书房 Mac',
+    peerNodeId: 'node-win', peerDeviceName: '公司 Windows', actor: 'orb-agent',
+    purpose: '同步报价单到本机桌面', kind: 'fs_transfer', action: 'copy',
+    targetSummary: '公司 Windows:/Users/x/Downloads/报价单.pdf → 书房 Mac:/Users/x/Desktop/报价单.pdf',
+    bytes: 48_211, approval: 'auto_readonly', outcome: 'ok',
+  },
+]
+
 /**
  * Static fake data for the first UI skeleton. It starts paired so the Mesh window has a
  * tree to render on first open; "退出互联" in settings returns to the first-run form, and
@@ -575,6 +626,18 @@ export class MockMeshService implements MeshService {
     return [mockTask(this.clock())]
   }
 
+  auditList(query: MeshAuditQuery = {}): MeshAuditPage {
+    const direction = query.direction ?? 'all'
+    const items = MOCK_AUDIT.filter(entry => direction === 'all' || entry.direction === direction)
+      .filter(entry => query.peerNodeId === undefined || entry.peerNodeId === query.peerNodeId)
+      .slice(0, query.limit ?? 100)
+    return { items, total: items.length }
+  }
+
+  auditClear(): { ok: true; cleared: number } {
+    return { ok: true, cleared: 0 }
+  }
+
   prefs(): MeshPrefs {
     return { ...this.prefsState, allowedCallers: [...this.prefsState.allowedCallers] }
   }
@@ -755,6 +818,8 @@ interface PluginMeshLike {
   cancel(nodeId: string, sessionId: string): unknown
   interactions(): unknown
   tasks(): unknown
+  auditList?(query: MeshAuditQuery): unknown
+  auditClear?(): unknown
   prefs(): unknown
   updatePrefs(patch: unknown): unknown
   pair(input: unknown): unknown
@@ -905,6 +970,23 @@ class PluginMeshService implements MeshService {
   tasks(): DeviceTask[] {
     const value = this.plugin.tasks()
     return Array.isArray(value) ? value as DeviceTask[] : []
+  }
+
+  async auditList(query: MeshAuditQuery = {}): Promise<MeshAuditPage> {
+    if (typeof this.plugin.auditList !== 'function') return { items: [], total: 0 }
+    const value = await this.plugin.auditList(query)
+    const record = value as { items?: unknown; total?: unknown } | undefined
+    return {
+      items: Array.isArray(record?.items) ? record.items as MeshAuditEntry[] : [],
+      total: typeof record?.total === 'number' ? record.total : 0,
+    }
+  }
+
+  async auditClear(): Promise<{ ok: true; cleared: number }> {
+    if (typeof this.plugin.auditClear !== 'function') return { ok: true, cleared: 0 }
+    const value = await this.plugin.auditClear()
+    const record = value as { cleared?: unknown } | undefined
+    return { ok: true, cleared: typeof record?.cleared === 'number' ? record.cleared : 0 }
   }
 
   prefs(): MeshPrefs {
