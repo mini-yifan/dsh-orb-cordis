@@ -59,6 +59,9 @@ export const STOP_TOOL_NAME = 'code_agent_stop'
  */
 export const DESKTOP_PRESET = 'desktop'
 
+/** Maximum time stop/interrupt waits for a local background session to become idle. */
+export const STOP_WAIT_MS = 8_000
+
 const DESCRIPTION = 'Delegate one stretch of local file search or file production on THIS computer to a standard-mode Code agent that appears in the desktop sidebar like a user-created session. '
   + 'Do the stretch in this chat when it is visible GUI or when one search or one command will answer or feed the next click. A second search that you expect will hit the point stays here. '
   + 'Do not call this tool for visible GUI work such as opening WeChat or clicking a button in Pages — use the GUI tools instead. '
@@ -66,10 +69,11 @@ const DESCRIPTION = 'Delegate one stretch of local file search or file productio
   + 'Do not call code_agent to produce work meant for another paired device and copy it over — dispatch that task directly to device_agent on the target device instead. '
   + 'Call this tool when you are still digging through files, searches, or commands on this computer, or when the user asked for a local file, document, spreadsheet, or site. The last step being a click does not keep the investigation here. '
   + 'Omit session_id to create a new blank standard session: write a Word document, make a gobang game, write an HTML research report, or any task on this computer that is not a follow-up to a previous code_agent result. '
-  + 'Pass session_id with the id returned by an earlier code_agent result when continuing the same artifact, for example making that Word document\'s font green, or another stretch of the same investigation. '
+  + 'Pass session_id with the id returned by an earlier code_agent result when continuing or modifying the same artifact, for example making that Word document\'s font green, or updating requirements while it is still running. '
+  + 'When session_id is currently running, mode defaults to "interrupt": it immediately cancels the running step, drops stale queued follow-ups, and starts the updated task right away. Pass mode: "queue" only if the user explicitly asks to wait until the current task finishes first. '
   + 'Do not pass a previous id when the new work is unrelated. '
   + 'session_id must be a session this Computer Use agent started. '
-  + 'task is the stretch to enqueue. The call returns after the standard session accepts the message; it does not wait for that session to finish. '
+  + 'task is the stretch to run. The call returns after the standard session accepts the message; it does not wait for that session to finish. '
   + 'Tell the user the background Code agent is running. Continue with a GUI action in this turn only when it does not need this result; otherwise end the turn. Do not call wait, long_wait, or bash sleep to poll that session. '
   + 'A plugin notice arrives later when that session is idle and this session is idle; then decide again: do remaining GUI, or call code_agent with that session_id for another stretch, and tell the user the short conclusion. Do not recite a long report. '
   + 'Pass cwd when the user named a path or said this folder and <frontmost_folder> is present. '
@@ -103,8 +107,9 @@ const STATUS_DESCRIPTION = 'List background Code agent sessions this Computer Us
   + 'Stopped and finished sessions stay listed as idle so they can be continued.'
 
 const STOP_DESCRIPTION = 'Stop a background Code agent this Computer Use agent started. '
-  + 'Cancels the current turn and drops queued follow-ups. The session stays idle so a later code_agent call with the same session_id can continue. '
-  + 'Does not delete files. session_id is required and must be a session this Computer Use agent started.'
+  + 'Cancels the current turn, drops queued follow-ups, and waits briefly to confirm the session actually becomes idle. '
+  + 'Does not delete files. session_id is required and must be a session this Computer Use agent started. '
+  + 'Never tell the user a task is stopped unless this tool returns stopped: true.'
 
 interface HeaderFacts {
   readonly id: SessionId
@@ -153,6 +158,38 @@ export function uniqueDirectory(parent: string, slug: string): string {
     if (!existsSync(candidate)) return candidate
   }
   return `${base}-${randomUUID().slice(0, 8)}`
+}
+
+async function inspectSessionHeader(
+  ctx: Context,
+  sessionId: SessionId,
+  fallbackCwd: string,
+): Promise<HeaderFacts> {
+  const controller = ctx.sessionController as unknown as {
+    inspect?: (id: SessionId) => Promise<{ meta?: HeaderFacts }>
+    resolveAgent?: (id: SessionId) => Promise<
+      | { error: unknown }
+      | { agent?: { session?: { header?: HeaderFacts } } }
+      | { session?: { header?: HeaderFacts } }
+    >
+  }
+  if (typeof controller.inspect === 'function') {
+    const inspected = await controller.inspect(sessionId)
+    if (inspected?.meta !== undefined) return inspected.meta
+  }
+  const liveHeader = (ctx.get('agents')?.get(sessionId) as { session?: { header?: HeaderFacts } } | undefined)?.session?.header
+  if (liveHeader !== undefined) return liveHeader
+  if (typeof controller.resolveAgent === 'function') {
+    const resolved = await controller.resolveAgent(sessionId)
+    if (resolved !== null && typeof resolved === 'object' && 'error' in resolved && resolved.error !== undefined) {
+      throw new Error(`code_agent cannot resolve session "${sessionId}"`)
+    }
+    const agent = resolved !== null && typeof resolved === 'object' && 'agent' in resolved
+      ? resolved.agent
+      : resolved as { session?: { header?: HeaderFacts } } | undefined
+    if (agent?.session?.header !== undefined) return agent.session.header
+  }
+  return { id: sessionId, agentPreset: DESKTOP_PRESET, cwd: fallbackCwd }
 }
 
 /**
@@ -266,6 +303,40 @@ function recordDelegation(
   if (watch !== undefined) existing.watches.push(watch)
 }
 
+function hasPendingInbox(agent: Agent): boolean {
+  return (agent.inbox?.nextTurn?.length ?? 0) > 0 || (agent.inbox?.nextStep?.length ?? 0) > 0
+}
+
+async function waitForAgentIdle(
+  agent: Agent,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (agent.status !== 'running') return true
+  if (signal?.aborted) return false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  try {
+    await Promise.race([
+      agent.whenIdle().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs)
+        timer.unref?.()
+      }),
+      ...(signal === undefined ? [] : [
+        new Promise<void>((resolve) => {
+          onAbort = () => resolve()
+          signal.addEventListener('abort', onAbort, { once: true })
+        }),
+      ]),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    if (signal !== undefined && onAbort !== undefined) signal.removeEventListener('abort', onAbort)
+  }
+  return agent.status !== 'running'
+}
+
 /**
  * Register `code_agent`, `code_agent_status`, and `code_agent_stop` on the
  * calling Computer Use tool layer.
@@ -273,12 +344,30 @@ function recordDelegation(
  */
 export function apply(ctx: Context): void {
   const byCaller = new Map<SessionId, Map<SessionId, Delegation>>()
+  const sessionLocks = new Map<SessionId, Promise<void>>()
   const rememberedCallers = new WeakSet<Agent>()
   const unattended = new WeakSet<Agent>()
   // Provided app-level (code-agent-registry's apply): a provide from inside
   // this preset fails the official mount audit ("Preset services require
   // isolate realms: codeAgentRegistry").
   const registry = sharedCodeAgentRegistry()
+
+  async function withSessionLock<T>(sessionId: SessionId, operation: () => Promise<T>): Promise<T> {
+    const previous = sessionLocks.get(sessionId) ?? Promise.resolve()
+    let release!: () => void
+    const current = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tail = previous.then(() => current, () => current)
+    sessionLocks.set(sessionId, tail)
+    await previous.catch(() => undefined)
+    try {
+      return await operation()
+    } finally {
+      release()
+      if (sessionLocks.get(sessionId) === tail) sessionLocks.delete(sessionId)
+    }
+  }
 
   ctx.tools.register(defineTool({
     name: TOOL_NAME,
@@ -287,13 +376,21 @@ export function apply(ctx: Context): void {
       task: {
         type: 'string',
         required: true,
-        description: 'User message to enqueue on a standard session. Required.',
+        description: 'User message to run on a standard session. Required.',
       },
       session_id: {
         type: 'string',
         description:
           'Existing standard session this Computer Use agent started. Omit to create a blank session. '
-          + 'Required when following up on the same artifact; forbidden when starting unrelated work.',
+          + 'Required when following up on or modifying the same artifact; forbidden when starting unrelated work.',
+      },
+      mode: {
+        type: 'string',
+        enum: ['interrupt', 'queue'],
+        description:
+          'Only used with session_id when that session is currently running. '
+          + '"interrupt" (default): immediately cancel the current step, drop pending queue, and run the updated task. '
+          + '"queue": wait for the current task to finish first (only when the user explicitly asks to wait).',
       },
       cwd: {
         type: 'string',
@@ -310,13 +407,19 @@ export function apply(ctx: Context): void {
           accepted: { type: 'boolean', required: true },
           created: { type: 'boolean', required: true },
           session_id: { type: 'string', required: true },
+          interrupted: { type: 'boolean' },
+          interrupt_pending: { type: 'boolean' },
         },
       },
       render: (_args, value) => [{
         type: 'text',
         text: value.created
           ? `Started a new standard session ${value.session_id}. ${RUNNING_RESULT} Pass this session_id to continue the same artifact.`
-          : `Queued on standard session ${value.session_id}. ${RUNNING_RESULT}`,
+          : value.interrupted === true
+            ? `Interrupted the previous step and started the updated task on standard session ${value.session_id}. ${RUNNING_RESULT}`
+            : value.interrupt_pending === true
+              ? `Requested stop of the previous step and queued the updated task on standard session ${value.session_id} (it will start as soon as the previous step finishes stopping). ${RUNNING_RESULT}`
+              : `Queued on standard session ${value.session_id}. ${RUNNING_RESULT}`,
       }],
     },
     isConcurrencySafe: () => true,
@@ -327,6 +430,7 @@ export function apply(ctx: Context): void {
       rawInput: {
         task: args.task,
         ...(args.session_id === undefined ? {} : { session_id: args.session_id }),
+        ...(args.mode === undefined ? {} : { mode: args.mode }),
         ...(args.cwd === undefined ? {} : { cwd: args.cwd }),
       },
     }),
@@ -337,10 +441,62 @@ export function apply(ctx: Context): void {
       if (args.session_id !== undefined && args.session_id.trim() === '') {
         throw new Error('code_agent session_id must be omitted or a non-empty id')
       }
+      const mode = args.mode ?? 'interrupt'
+      if (mode !== 'interrupt' && mode !== 'queue') {
+        throw new Error(`code_agent mode must be "interrupt" or "queue", not "${String(mode)}"`)
+      }
       const delegations = callerDelegations(byCaller, caller.id)
-      let sessionId: SessionId
-      let created = false
-      let cwd: string
+      const finishDispatch = async (
+        sessionId: SessionId,
+        created: boolean,
+        cwd: string,
+        interrupted: boolean,
+        interruptPending: boolean,
+      ) => {
+        const requestId = brandString<SessionRequestId>(`code-agent-${randomUUID()}`)
+        await ctx.sessionController.prompt({
+          requestId,
+          sessionId,
+          mode: 'queue',
+          content: [{ type: 'text', text: queuedTaskText(task) }],
+        }, exec.signal)
+        const agents = ctx.get('agents')
+        const liveCaller = agents?.get(caller.id)
+        const code = agents?.get(sessionId)
+        if (liveCaller !== undefined) {
+          rememberCaller(liveCaller, caller.id, byCaller, rememberedCallers, registry)
+        }
+        if (code !== undefined) attachUnattendedCodeAgent(code, unattended)
+        let watch: AbortController | undefined
+        if (agents !== undefined && liveCaller !== undefined && code !== undefined) {
+          watch = watchCodeAgentCompletion({
+            caller: liveCaller,
+            code,
+            agents,
+            task,
+            sessionId,
+            requestId,
+          })
+        }
+        recordDelegation(delegations, sessionId, task, cwd, watch)
+        registry.record({
+          sessionId,
+          callerId: caller.id,
+          task,
+          cwd,
+          requestId,
+          ...(watch === undefined ? {} : { watch }),
+          ...(code === undefined ? {} : { agent: code }),
+        })
+        return {
+          accepted: true,
+          created,
+          session_id: sessionId,
+          ...(interrupted ? { interrupted: true } : {}),
+          ...(interruptPending ? { interrupt_pending: true } : {}),
+        }
+      }
+
       if (args.session_id === undefined) {
         const directory = args.cwd !== undefined
           ? args.cwd
@@ -354,9 +510,8 @@ export function apply(ctx: Context): void {
           agentPreset: DESKTOP_PRESET,
           ...location,
         })
-        sessionId = createdSession.sessionId
-        created = true
-        cwd = directory ?? caller.session.header.cwd ?? ''
+        const sessionId = createdSession.sessionId
+        const cwd = directory ?? caller.session.header.cwd ?? ''
         const pref = (ctx.get('orbCodeAgentModel') as OrbCodeAgentModel | undefined)?.currentSelection()
         if (pref !== undefined) {
           await selectModelKeepDefault({
@@ -369,19 +524,21 @@ export function apply(ctx: Context): void {
             ...(pref.reasoningEffort === undefined ? {} : { reasoningEffort: pref.reasoningEffort }),
           })
         }
-      } else {
-        sessionId = brandString<SessionId>(args.session_id)
-        if (sessionId === caller.id) {
-          throw new Error('code_agent cannot target this Computer Use session')
-        }
+        return finishDispatch(sessionId, true, cwd, false, false)
+      }
+
+      const sessionId = brandString<SessionId>(args.session_id)
+      if (sessionId === caller.id) {
+        throw new Error('code_agent cannot target this Computer Use session')
+      }
+      return withSessionLock(sessionId, async () => {
         const known = delegations.get(sessionId)
         if (known === undefined) {
           throw new Error(
             `code_agent can continue only a session this Computer Use agent started, not "${sessionId}"`,
           )
         }
-        const inspected = await ctx.sessionController.inspect(sessionId)
-        const header = inspected.meta
+        const header = await inspectSessionHeader(ctx, sessionId, known.cwd)
         if (header.origin === 'subagent' || ownedBySubagent(ctx, header)) {
           throw new Error(`code_agent cannot continue subagent session "${sessionId}"`)
         }
@@ -391,44 +548,23 @@ export function apply(ctx: Context): void {
         if (args.cwd !== undefined && header.cwd !== undefined && args.cwd !== header.cwd) {
           throw new Error(`code_agent cwd "${args.cwd}" does not match session "${sessionId}" cwd "${header.cwd}"`)
         }
-        cwd = header.cwd ?? known.cwd
-      }
-      const requestId = brandString<SessionRequestId>(`code-agent-${randomUUID()}`)
-      await ctx.sessionController.prompt({
-        requestId,
-        sessionId,
-        mode: 'queue',
-        content: [{ type: 'text', text: queuedTaskText(task) }],
-      }, exec.signal)
-      const agents = ctx.get('agents')
-      const liveCaller = agents?.get(caller.id)
-      const code = agents?.get(sessionId)
-      if (liveCaller !== undefined) {
-        rememberCaller(liveCaller, caller.id, byCaller, rememberedCallers, registry)
-      }
-      if (code !== undefined) attachUnattendedCodeAgent(code, unattended)
-      let watch: AbortController | undefined
-      if (agents !== undefined && liveCaller !== undefined && code !== undefined) {
-        watch = watchCodeAgentCompletion({
-          caller: liveCaller,
-          code,
-          agents,
-          task,
-          sessionId,
-          requestId,
-        })
-      }
-      recordDelegation(delegations, sessionId, task, cwd, watch)
-      registry.record({
-        sessionId,
-        callerId: caller.id,
-        task,
-        cwd,
-        requestId,
-        ...(watch === undefined ? {} : { watch }),
-        ...(code === undefined ? {} : { agent: code }),
+        const cwd = header.cwd ?? known.cwd
+        let interrupted = false
+        let interruptPending = false
+        if (mode === 'interrupt') {
+          const liveCode = ctx.get('agents')?.get(sessionId)
+          if (liveCode !== undefined && (liveCode.status === 'running' || hasPendingInbox(liveCode))) {
+            // Abort prior completion watches before cancelling so the interrupted
+            // turn never fires a spurious "user stopped" notice on the caller.
+            for (const previous of known.watches.splice(0)) previous.abort()
+            liveCode.cancel({ kind: 'user' })
+            const settled = await waitForAgentIdle(liveCode, STOP_WAIT_MS, exec.signal)
+            interrupted = settled
+            interruptPending = !settled
+          }
+        }
+        return finishDispatch(sessionId, false, cwd, interrupted, interruptPending)
       })
-      return { accepted: true, created, session_id: sessionId }
     },
   }))
 
@@ -502,16 +638,22 @@ export function apply(ctx: Context): void {
         additionalProperties: false,
         properties: {
           accepted: { type: 'boolean', required: true },
+          stopped: { type: 'boolean', required: true },
+          status: { type: 'string', required: true },
           session_id: { type: 'string', required: true },
         },
       },
       render: (_args, value) => [{
         type: 'text',
-        text: `Stopped background Code agent session ${value.session_id}. `
-          + 'The session is idle. Pass this session_id to code_agent to continue the same artifact.',
+        text: !value.accepted
+          ? `Could not verify stop for background Code agent session ${value.session_id} (agent registry unavailable). Do not tell the user it is stopped.`
+          : !value.stopped
+            ? `Requested stop for background Code agent session ${value.session_id}, but it is still stopping (status: ${value.status}). Do not tell the user it is fully stopped yet; check code_agent_status shortly.`
+            : `Stopped background Code agent session ${value.session_id}. `
+              + 'The session is idle. Pass this session_id to code_agent to continue the same artifact.',
       }],
     },
-    isConcurrencySafe: () => true,
+    isConcurrencySafe: () => false,
     presentCall: args => ({
       card: 'generic',
       title: 'Stop Code agent',
@@ -525,16 +667,31 @@ export function apply(ctx: Context): void {
         throw new Error('code_agent_stop session_id must be a non-empty id')
       }
       const sessionId = brandString<SessionId>(sessionIdText)
-      const known = byCaller.get(caller.id)?.get(sessionId)
-      if (known === undefined) {
-        throw new Error(
-          `code_agent_stop can stop only a session this Computer Use agent started, not "${sessionId}"`,
-        )
-      }
-      for (const watch of known.watches.splice(0)) watch.abort()
-      registry.markStopped(sessionId)
-      ctx.get('agents')?.get(sessionId)?.cancel({ kind: 'user' })
-      return { accepted: true, session_id: sessionId }
+      return withSessionLock(sessionId, async () => {
+        const known = byCaller.get(caller.id)?.get(sessionId)
+        if (known === undefined) {
+          throw new Error(
+            `code_agent_stop can stop only a session this Computer Use agent started, not "${sessionId}"`,
+          )
+        }
+        for (const watch of known.watches.splice(0)) watch.abort()
+        const agents = ctx.get('agents')
+        if (agents === undefined) {
+          return { accepted: false, stopped: false, status: 'unknown', session_id: sessionId }
+        }
+        const live = agents.get(sessionId)
+        if (live === undefined) {
+          registry.markStopped(sessionId)
+          return { accepted: true, stopped: true, status: 'idle', session_id: sessionId }
+        }
+        live.cancel({ kind: 'user' })
+        const settled = await waitForAgentIdle(live, STOP_WAIT_MS, exec.signal)
+        if (settled) {
+          registry.markStopped(sessionId)
+          return { accepted: true, stopped: true, status: 'idle', session_id: sessionId }
+        }
+        return { accepted: true, stopped: false, status: 'running', session_id: sessionId }
+      })
     },
   }))
 }
