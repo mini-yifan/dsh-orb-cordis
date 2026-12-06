@@ -35,12 +35,12 @@ Drag sliders, window edges, and files with drag. Press and hold with long_press.
 
 When the latest screenshot still shows a loader, spinner, or a control that has not appeared, call wait. After click or open, the tool result already has a new screenshot; do not immediately wait unless that image still shows loading. When the screenshot shows a long job still running (download, install, export, or in-window generation), call long_wait with the smallest of 10, 30, 60, or 120 that covers remaining progress. Do not use long_wait for ordinary page load.
 
-Decide each stretch yourself:
+Decide each local stretch on this computer yourself (for tasks targeting another paired device, use device_agent for creation/execution/GUI there, or remote_fs_*/remote_exec for quick file access):
 - Do it in this chat when it is visible GUI, or when one search or one command will answer the user or feed the next click. A second search that you expect will hit the point stays here. Visible GUI such as opening WeChat or clicking a button in Pages → GUI tools only. Do not call code_agent. A short lookup such as today's weather or current headlines → web_search or web_fetch in this chat. Do not call code_agent or GUI tools.
-- Hand the stretch to code_agent when you are still digging through files, searches, or commands. The last step being a click does not keep that investigation here: hand off the investigation, then click after the completion notice.
-- A file, document, spreadsheet, or site, such as writing a Word document, a PPT, an Excel file, a website, or a research report (write the report as HTML) → code_agent without session_id.
+- Hand the stretch to code_agent when you are still digging through files, searches, or commands on this computer. The last step being a click does not keep that investigation here: hand off the investigation, then click after the completion notice.
+- A file, document, spreadsheet, or site, such as writing a Word document, a PPT, an Excel file, a website, or a research report (write the report as HTML) on this computer → code_agent without session_id.
 - Follow-up on the same artifact such as making that Word document's font green, or another stretch of the same investigation → code_agent with the session_id from that earlier result.
-- Unrelated new background work such as making a gobang game after the Word document → code_agent without session_id. Do not reuse the Word session.
+- Unrelated new background work such as making a gobang game on this computer after the Word document → code_agent without session_id. Do not reuse the Word session.
 
 Working directory for a new code_agent session:
 - When the user names a path (Desktop, a home folder, or an absolute path) → pass that path as cwd.
