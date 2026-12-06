@@ -7,6 +7,7 @@ import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { apply, BACKGROUND_ROLE, inject, name, queuedTaskText, slugFromTask, STATUS_TOOL_NAME, STOP_TOOL_NAME, STOP_WAIT_MS, TOOL_NAME, uniqueDirectory } from '../src/code-agent.ts'
+import { sharedCodeAgentRegistry } from '../src/code-agent-registry.ts'
 import {
   COMPLETION_BODY_MAX_CHARS,
   watchCodeAgentCompletion,
@@ -422,9 +423,10 @@ function execute(
   args: Record<string, unknown>,
   agent: object | null = callerAgent(),
   toolName: string = TOOL_NAME,
+  signal: AbortSignal = SIGNAL,
 ) {
   return ctx.tools.execute({
-    signal: SIGNAL,
+    signal,
     callId: ToolCallId('code-agent-1'),
     name: toolName,
     arguments: args,
@@ -1186,6 +1188,7 @@ describe('code_agent plugin', () => {
       })
       expect(text(stopped)).toContain('still stopping')
       expect(text(stopped)).not.toContain('The session is idle')
+      expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
       expect(ctx.tools.executionMode({
         signal: SIGNAL,
         callId: ToolCallId('stop-mode-1'),
@@ -1204,9 +1207,28 @@ describe('code_agent plugin', () => {
         session_id: STANDARD,
       })
       expect(text(unverified)).toContain('Could not verify stop')
+      expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('aborts without queueing when the caller aborts during interrupt wait', async () => {
+    const caller = createFakeAgent(CALLER, { status: 'idle' })
+    const stubborn = createFakeAgent(STANDARD, { status: 'running' })
+    const abort = new AbortController()
+    stubborn.cancel = (cause, cancelOptions) => {
+      if (cancelOptions === undefined) stubborn.cancelCalls.push({ cause })
+      else stubborn.cancelCalls.push({ cause, options: cancelOptions })
+      abort.abort()
+    }
+    const { ctx, prompted } = await setup({ live: new Map([[CALLER, caller], [STANDARD, stubborn]]) })
+    await execute(ctx, { task: 'Long command' })
+    const result = await execute(ctx, { task: 'Updated command', session_id: STANDARD }, callerAgent(), TOOL_NAME, abort.signal)
+    expect(result.isError).toBe(true)
+    expect(text(result)).toContain('aborted while interrupting')
+    expect(prompted).toHaveLength(1)
+    expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
   })
 
   it('does not deliver a completion notice after stop', async () => {

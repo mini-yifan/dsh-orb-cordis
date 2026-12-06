@@ -282,5 +282,7 @@ describe('agent work keeps the panel on screen', () => {
     assert.match(preload, /orb:approval-answer/)
     assert.match(main, /orb:approval-answer/)
     assert.match(main, /type: 'approval-answer'/)
+    assert.match(code, /function asking\(\)\s*\{\s*return pending !== undefined \|\| pendingApproval !== undefined/)
+    assert.match(code, /pendingApproval = undefined[\s\S]*?syncApproval\(\)/)
   })
 })

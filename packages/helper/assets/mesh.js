@@ -44,7 +44,6 @@ const state = {
   auditDirection: 'all',
   audit: [],
   auditTotal: 0,
-  auditBusy: false,
 }
 
 const els = {
@@ -85,6 +84,8 @@ let toastTimer
 /** A generation token retires the previous session's long poll on every switch. */
 let liveToken = 0
 let liveKey = ''
+/** Sequence number for access-log fetches so rapid filter switches drop stale responses. */
+let auditSeq = 0
 /** Sessions shown per workspace before the “show more” row. */
 const SESSION_PREVIEW = 5
 
@@ -405,7 +406,7 @@ function readOpenView(payload) {
 }
 
 function applyOpenView(view) {
-  if (view !== 'audit' || state.auditView) return
+  if (view !== 'audit') return
   state.auditView = true
   render()
   void loadAudit()
@@ -423,6 +424,10 @@ function readOpenTarget(payload) {
 async function applyOpenTarget(payload) {
   const target = readOpenTarget(payload)
   if (target === null) return
+  if (state.auditView) {
+    state.auditView = false
+    render()
+  }
   if (state.busy) {
     state.pendingOpen = target
     return
@@ -523,12 +528,13 @@ async function clearAudit() {
   if (typeof window.confirm === 'function' && !window.confirm(question)) return
   try {
     await request('DELETE', '/audit')
+    auditSeq += 1
     state.audit = []
     state.auditTotal = 0
     toast(t('访问记录已清空', 'Access log cleared'))
     render()
   } catch (error) {
-    showError(error)
+    toast(errorText(error))
   }
 }
 
@@ -593,18 +599,17 @@ function render() {
 
 /** Fetch and render the lightweight interconnect audit log (FR-5). */
 async function loadAudit() {
-  if (state.auditBusy) return
-  state.auditBusy = true
+  const seq = ++auditSeq
   try {
     const query = `/audit?direction=${encodeURIComponent(state.auditDirection)}&limit=200`
     const page = await request('GET', query)
+    if (seq !== auditSeq) return
     state.audit = Array.isArray(page?.items) ? page.items : []
     state.auditTotal = typeof page?.total === 'number' ? page.total : state.audit.length
-  } catch (error) {
-    showError(error)
-  } finally {
-    state.auditBusy = false
     renderAudit()
+  } catch (error) {
+    if (seq !== auditSeq) return
+    toast(errorText(error))
   }
 }
 
@@ -1091,7 +1096,10 @@ if (typeof api?.onOpenSession === 'function') api.onOpenSession((target) => {
   applyOpenView(readOpenView(target))
   void applyOpenTarget(target)
 })
-els.refresh.addEventListener('click', () => { void load() })
+els.refresh.addEventListener('click', () => {
+  if (state.auditView) void loadAudit()
+  else void load()
+})
 els.auditToggle.addEventListener('click', () => {
   state.auditView = !state.auditView
   render()

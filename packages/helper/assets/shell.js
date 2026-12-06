@@ -485,6 +485,7 @@ function main() {
     renderHistory()
     renderAgentStrip()
     if (pending !== undefined) renderQuestion()
+    if (pendingApproval !== undefined) renderApproval()
     if (tccGateVisible && lastTccStatus) showTccGate(lastTccStatus)
     refreshProcessLabel(processGroup)
     refreshTranscriptLocale()
@@ -540,7 +541,7 @@ function main() {
   }
 
   function asking() {
-    return pending !== undefined
+    return pending !== undefined || pendingApproval !== undefined
   }
 
   function syncGif() {
@@ -2303,9 +2304,11 @@ function main() {
     programmaticScrollUntil = 0
     updateJumpToLatest()
     pending = undefined
+    pendingApproval = undefined
     clearLassoChip(true)
     setLassoing(false)
     syncQuestion()
+    syncApproval()
     // A switch can land while the previous conversation's turn was still running: the host sends
     // `turn: false` right behind this, but the lock must not outlive the transcript it described.
     setRunning(false)

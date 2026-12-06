@@ -238,17 +238,28 @@ interface ShownApproval {
   readonly extra?: string
 }
 
-/** The stored locale preference is `en`, `zh`, `system` or absent. */
+/** The stored locale preference is `en`, `zh`, `system`, a BCP-47 tag (e.g. `en-US`), or absent. */
 function approvalLocaleIsEnglish(locale: string | undefined): boolean {
-  if (locale === 'en') return true
-  if (locale !== undefined) return false
-  // No stored preference: follow the system, as the helper page does.
+  const normalized = locale?.trim().toLowerCase()
+  if (normalized !== undefined && normalized !== '' && normalized !== 'system') {
+    return !normalized.startsWith('zh')
+  }
+  // No explicit language preference: follow the system, as the helper page does.
   const language = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase()
   return !language.startsWith('zh')
 }
 
+function isCrossDeviceApproval(request: ApprovalRequest): boolean {
+  if (typeof request.toolName === 'string' && request.toolName !== '') {
+    return request.toolName.startsWith('remote_fs_') || request.toolName === 'remote_exec'
+  }
+  const text = `${request.displayReason?.['zh-CN'] ?? ''}\n${request.displayReason?.en ?? ''}`
+  return /(?:^|\n)(?:目标设备：|Target device:)/.test(text)
+}
+
 interface PendingApproval {
   readonly id: string
+  readonly shown: ShownApproval
   readonly resolve: (outcome: ApprovalOutcome) => void
   readonly next: () => Promise<ApprovalOutcome>
   /** Detach the abort listener when the card is answered or handed back. */
@@ -444,6 +455,7 @@ export class OrbRuntime {
   /** A direct-FS/Exec confirmation card (separate from question cards). */
   private pendingApproval: PendingApproval | undefined
   private approvalBody: ShownApproval | undefined
+  private readonly approvalQueue: PendingApproval[] = []
   private turnRunning = false
   private turnInterrupted = false
   /** Bumped every time a turn starts; stopTurn uses it to spot a turn that replaced its own. */
@@ -1301,7 +1313,7 @@ export class OrbRuntime {
     if (this.giveUp) clearTimeout(this.giveUp)
     this.giveUp = setTimeout(() => {
       if (!this.turnRunning) return
-      if (this.pending) {
+      if (this.pending || this.pendingApproval) {
         this.armIdle()
         return
       }
@@ -1840,16 +1852,16 @@ export class OrbRuntime {
    * Show a cross-device operation confirmation card on the ball. The Card is
    * built from the host-supplied `displayReason` (never interpreted): the
    * initiator's remote-direct-tools already composed 任务/设备/操作/对象 lines.
-   * When no ball is attached we delegate to the next waterfall listener, which
-   * is the main window; with no responder at all the tool fails closed.
+   * Local tools and requests from other sessions delegate to `next()` (the
+   * main window); concurrent cross-device approvals queue FIFO on the ball.
    */
   private onApproval(request: ApprovalRequest, next: () => Promise<ApprovalOutcome>): Promise<ApprovalOutcome> {
     const agentId = typeof request.agent?.id === 'string' ? request.agent.id : ''
-    // A second concurrent card would silently hide the first request, so both
-    // go to the main window instead: it can queue and present them serially,
-    // whereas the ball can only show one at a time.
-    if (this.sockets.size === 0 || !this.sessionId || agentId !== this.sessionId || this.pendingApproval !== undefined) {
+    if (this.sockets.size === 0 || !this.sessionId || agentId !== this.sessionId || !isCrossDeviceApproval(request)) {
       return next()
+    }
+    if (request.signal?.aborted) {
+      return Promise.resolve('cancelled')
     }
     const reason = this.approvalText(request)
     const id = randomUUID()
@@ -1866,15 +1878,25 @@ export class OrbRuntime {
       const signal = request.signal
       const onAbort = (): void => this.failApproval('cancelled', id)
       const cleanup = (): void => signal?.removeEventListener('abort', onAbort)
-      this.pendingApproval = { id, resolve, next, cleanup }
-      this.approvalBody = shown
-      this.broadcast({ type: 'approval', ...shown })
-      if (signal?.aborted) {
-        onAbort()
+      const entry: PendingApproval = { id, shown, resolve, next, cleanup }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      if (this.pendingApproval === undefined) {
+        this.pendingApproval = entry
+        this.approvalBody = shown
+        this.broadcast({ type: 'approval', ...shown })
         return
       }
-      signal?.addEventListener('abort', onAbort, { once: true })
+      this.approvalQueue.push(entry)
     })
+  }
+
+  private pumpApprovalQueue(): void {
+    if (this.pendingApproval !== undefined || this.sockets.size === 0) return
+    const next = this.approvalQueue.shift()
+    if (next === undefined) return
+    this.pendingApproval = next
+    this.approvalBody = next.shown
+    this.broadcast({ type: 'approval', ...next.shown })
   }
 
   /**
@@ -1925,21 +1947,39 @@ export class OrbRuntime {
     this.clearApproval()
     console.error(`dsh-orb: approval ${outcome}`)
     pending.resolve(outcome as ApprovalOutcome)
+    this.pumpApprovalQueue()
   }
 
   private failApproval(outcome: ApprovalOutcome, id = this.pendingApproval?.id): void {
     const pending = this.pendingApproval
-    if (pending === undefined || pending.id !== id) return
-    this.clearApproval()
-    pending.resolve(outcome)
+    if (pending !== undefined && pending.id === id) {
+      this.clearApproval()
+      pending.resolve(outcome)
+      this.pumpApprovalQueue()
+      return
+    }
+    const queuedIndex = this.approvalQueue.findIndex(item => item.id === id)
+    if (queuedIndex < 0) return
+    const [queued] = this.approvalQueue.splice(queuedIndex, 1)
+    if (queued === undefined) return
+    queued.cleanup?.()
+    queued.resolve(outcome)
   }
 
-  /** Ball gone / halt: give the answer back to the main window (or fail closed). */
+  /** Ball gone / halt / session switch: give waiting approvals back to the main window (or fail closed). */
   private handApprovalBack(): void {
-    const pending = this.pendingApproval
-    if (pending === undefined) return
-    this.clearApproval()
-    void pending.next().then(pending.resolve, () => pending.resolve('unavailable'))
+    const handback: PendingApproval[] = []
+    if (this.pendingApproval !== undefined) {
+      handback.push(this.pendingApproval)
+      this.clearApproval()
+    }
+    for (const queued of this.approvalQueue.splice(0)) {
+      queued.cleanup?.()
+      handback.push(queued)
+    }
+    for (const item of handback) {
+      void item.next().then(item.resolve, () => item.resolve('unavailable'))
+    }
   }
 
   private clearApproval(): void {
@@ -2742,6 +2782,7 @@ export class OrbRuntime {
 
   private async newSession(): Promise<void> {
     this.failQuestion('ask_user_question was aborted before the user answered', 'ASK_ABORTED')
+    this.handApprovalBack()
     // Aligned with the main window's reuseOrCreateBlank(): pressing New Chat inside a
     // conversation that has not started a turn keeps the user on it. Minting one on every press
     // is what filled profiles with empty "untitled" conversations nothing could open or delete.
@@ -2782,6 +2823,7 @@ export class OrbRuntime {
     const row = rows.find((item) => item.sessionId === sessionId)
     if (!row) return
     this.failQuestion('ask_user_question was aborted before the user answered', 'ASK_ABORTED')
+    this.handApprovalBack()
     if (!(await this.openConversation(sessionId))) return
     await this.adopt(sessionId)
     this.resetTranscript()

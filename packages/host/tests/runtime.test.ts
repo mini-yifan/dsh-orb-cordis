@@ -64,7 +64,13 @@ interface Harness {
     next: () => Promise<{ answers: { id: string; selected: string[] }[] }>,
   ) => Promise<{ answers: { id: string; selected: string[] }[] }>
   approval: (
-    request: { agent?: { id?: string }; displayReason?: Record<string, string> },
+    request: {
+      agent?: { id?: string }
+      toolName?: string
+      reason?: string
+      displayReason?: Record<string, string>
+      signal?: AbortSignal
+    },
     next: () => Promise<string>,
   ) => Promise<string>
   holdPrompt: () => void
@@ -1431,6 +1437,103 @@ describe('ball control socket', { concurrency: 1 }, () => {
       })
       assert.equal(deferred, true)
       assert.equal(other, 'unavailable')
+
+      // Local tool approvals (e.g. bash) delegate to the main window too.
+      let localDeferred = false
+      const localBash = await harness.approval({
+        agent: { id: sessionId },
+        toolName: 'bash',
+        reason: 'Run rm -rf /tmp/x',
+      }, async () => {
+        localDeferred = true
+        return 'allowed-once'
+      })
+      assert.equal(localDeferred, true)
+      assert.equal(localBash, 'allowed-once')
+      assert.equal(client.messages.some((message) => message.type === 'approval' && message.target === 'Run rm -rf /tmp/x'), false)
+
+      // BCP-47 English tag and `system` locale resolution.
+      harness.runtime.setAppearance({ locale: 'en-US' })
+      const bcp47 = harness.approval({
+        agent: { id: sessionId },
+        toolName: 'remote_fs_write',
+        displayReason: { 'zh-CN': '任务：x', en: 'Task: write note\nTarget device: phone\nOperation: write\nTarget: /b.txt' },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.some((message) => message.type === 'approval' && message.purpose === 'write note'))
+      const bcpCard = client.messages.find((message) => message.type === 'approval' && message.purpose === 'write note') as {
+        id: string; title: string
+      }
+      assert.equal(bcpCard.title, 'Cross-device action')
+      client.send({ type: 'approval-answer', id: bcpCard.id, outcome: 'rejected' })
+      assert.equal(await bcp47, 'rejected')
+
+      harness.runtime.setAppearance({ locale: 'system' })
+      const expectedSystemEnglish = !Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('zh')
+      const systemCardPromise = harness.approval({
+        agent: { id: sessionId },
+        toolName: 'remote_exec',
+        displayReason: {
+          'zh-CN': '任务：系统语言检查\n目标设备：随身手机\n操作：执行命令\n对象：pwd',
+          en: 'Task: system locale check\nTarget device: phone\nOperation: run command\nTarget: pwd',
+        },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.some((message) => (
+        message.type === 'approval' && (message.purpose === '系统语言检查' || message.purpose === 'system locale check')
+      )))
+      const systemCard = client.messages.find((message) => (
+        message.type === 'approval' && (message.purpose === '系统语言检查' || message.purpose === 'system locale check')
+      )) as { id: string; title: string }
+      assert.equal(systemCard.title, expectedSystemEnglish ? 'Cross-device action' : '跨设备操作确认')
+      client.send({ type: 'approval-answer', id: systemCard.id, outcome: 'rejected' })
+      assert.equal(await systemCardPromise, 'rejected')
+      harness.runtime.setAppearance({ locale: 'zh' })
+
+      // Concurrent cross-device approvals queue FIFO on the ball, and aborting
+      // a queued card removes it without disturbing the active one.
+      const firstQueued = harness.approval({
+        agent: { id: sessionId },
+        toolName: 'remote_fs_write',
+        displayReason: { 'zh-CN': '任务：队列一号\n目标设备：随身手机\n操作：写入\n对象：/one.txt' },
+      }, async () => 'unavailable')
+      const abortSecond = new AbortController()
+      const secondAborted = harness.approval({
+        agent: { id: sessionId },
+        toolName: 'remote_fs_write',
+        signal: abortSecond.signal,
+        displayReason: { 'zh-CN': '任务：队列二号\n目标设备：随身手机\n操作：写入\n对象：/two.txt' },
+      }, async () => 'unavailable')
+      const thirdQueued = harness.approval({
+        agent: { id: sessionId },
+        toolName: 'remote_exec',
+        displayReason: { 'zh-CN': '任务：队列三号\n目标设备：随身手机\n操作：执行\n对象：ls' },
+      }, async () => 'unavailable')
+      await waitFor(() => client.messages.some((message) => message.type === 'approval' && message.purpose === '队列一号'))
+      assert.equal(client.messages.some((message) => message.type === 'approval' && message.purpose === '队列二号'), false)
+      abortSecond.abort()
+      assert.equal(await secondAborted, 'cancelled')
+      const firstCard = client.messages.find((message) => message.type === 'approval' && message.purpose === '队列一号') as { id: string }
+      client.send({ type: 'approval-answer', id: firstCard.id, outcome: 'allowed-once' })
+      assert.equal(await firstQueued, 'allowed-once')
+      await waitFor(() => client.messages.some((message) => message.type === 'approval' && message.purpose === '队列三号'))
+      const thirdCard = client.messages.find((message) => message.type === 'approval' && message.purpose === '队列三号') as { id: string }
+      client.send({ type: 'approval-answer', id: thirdCard.id, outcome: 'rejected' })
+      assert.equal(await thirdQueued, 'rejected')
+
+      // Switching to a new session hands any pending approval back to the main window.
+      let handedBack = false
+      const beforeNew = harness.approval({
+        agent: { id: sessionId },
+        toolName: 'remote_fs_manage',
+        displayReason: { 'zh-CN': '任务：切会话交还\n目标设备：随身手机\n操作：删除\n对象：/old.txt' },
+      }, async () => {
+        handedBack = true
+        return 'rejected'
+      })
+      await waitFor(() => client.messages.some((message) => message.type === 'approval' && message.purpose === '切会话交还'))
+      client.send({ type: 'new' })
+      assert.equal(await beforeNew, 'rejected')
+      assert.equal(handedBack, true)
+      await waitFor(() => client.messages.some((message) => message.type === 'approval-clear'))
     } finally {
       harness.releasePrompt()
       client.socket.destroy()

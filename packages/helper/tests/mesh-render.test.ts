@@ -420,6 +420,13 @@ describe('interconnect access-log view (FR-5)', () => {
     assert.match(main, /\|audit\)\$/) // MESH_PATH includes audit
     assert.match(main, /record\.method !== 'DELETE'/) // DELETE is admitted
   })
+
+  it('exits auditView on bookmark open, refreshes active audit view, and surfaces errors via toast', () => {
+    assert.match(mesh, /async function applyOpenTarget[\s\S]*?state\.auditView = false/)
+    assert.match(mesh, /els\.refresh\.addEventListener\('click'[\s\S]*?state\.auditView[\s\S]*?loadAudit\(\)/)
+    assert.match(mesh, /async function loadAudit\(\)[\s\S]*?const seq = \+\+auditSeq[\s\S]*?if \(seq !== auditSeq\) return[\s\S]*?toast\(errorText\(error\)\)/)
+    assert.match(mesh, /async function clearAudit\(\)[\s\S]*?auditSeq \+= 1[\s\S]*?toast\(errorText\(error\)\)/)
+  })
 })
 
 describe('mesh preload', () => {

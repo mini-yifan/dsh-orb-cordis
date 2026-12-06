@@ -311,14 +311,21 @@ async function waitForAgentIdle(
   agent: Agent,
   timeoutMs: number,
   signal?: AbortSignal,
+  onIdle?: () => void,
 ): Promise<boolean> {
-  if (agent.status !== 'running') return true
+  if (agent.status !== 'running') {
+    onIdle?.()
+    return true
+  }
   if (signal?.aborted) return false
+  let active = true
   let timer: ReturnType<typeof setTimeout> | undefined
   let onAbort: (() => void) | undefined
   try {
     await Promise.race([
-      agent.whenIdle().catch(() => undefined),
+      agent.whenIdle().then(() => {
+        if (active && agent.status !== 'running') onIdle?.()
+      }, () => undefined),
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, timeoutMs)
         timer.unref?.()
@@ -331,6 +338,7 @@ async function waitForAgentIdle(
       ]),
     ])
   } finally {
+    active = false
     if (timer !== undefined) clearTimeout(timer)
     if (signal !== undefined && onAbort !== undefined) signal.removeEventListener('abort', onAbort)
   }
@@ -554,11 +562,16 @@ export function apply(ctx: Context): void {
         if (mode === 'interrupt') {
           const liveCode = ctx.get('agents')?.get(sessionId)
           if (liveCode !== undefined && (liveCode.status === 'running' || hasPendingInbox(liveCode))) {
-            // Abort prior completion watches before cancelling so the interrupted
-            // turn never fires a spurious "user stopped" notice on the caller.
-            for (const previous of known.watches.splice(0)) previous.abort()
+            // Abort prior completion watches only once the old turn actually
+            // settles idle, so a failed/timed-out interrupt keeps the watch alive.
+            const abortWatches = (): void => {
+              for (const previous of known.watches.splice(0)) previous.abort()
+            }
             liveCode.cancel({ kind: 'user' })
-            const settled = await waitForAgentIdle(liveCode, STOP_WAIT_MS, exec.signal)
+            const settled = await waitForAgentIdle(liveCode, STOP_WAIT_MS, exec.signal, abortWatches)
+            if (exec.signal?.aborted) {
+              throw new Error('code_agent aborted while interrupting the running session')
+            }
             interrupted = settled
             interruptPending = !settled
           }
@@ -674,19 +687,23 @@ export function apply(ctx: Context): void {
             `code_agent_stop can stop only a session this Computer Use agent started, not "${sessionId}"`,
           )
         }
-        for (const watch of known.watches.splice(0)) watch.abort()
         const agents = ctx.get('agents')
         if (agents === undefined) {
           return { accepted: false, stopped: false, status: 'unknown', session_id: sessionId }
         }
+        const abortWatches = (): void => {
+          for (const watch of known.watches.splice(0)) watch.abort()
+        }
         const live = agents.get(sessionId)
         if (live === undefined) {
+          abortWatches()
           registry.markStopped(sessionId)
           return { accepted: true, stopped: true, status: 'idle', session_id: sessionId }
         }
         live.cancel({ kind: 'user' })
-        const settled = await waitForAgentIdle(live, STOP_WAIT_MS, exec.signal)
+        const settled = await waitForAgentIdle(live, STOP_WAIT_MS, exec.signal, abortWatches)
         if (settled) {
+          abortWatches()
           registry.markStopped(sessionId)
           return { accepted: true, stopped: true, status: 'idle', session_id: sessionId }
         }
