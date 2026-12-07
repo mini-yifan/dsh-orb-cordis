@@ -60,7 +60,7 @@ function textOnlyNotice(route) {
   return [
     `[orb-cu-compat] 当前模型${at}不声明 image 输入。click / scroll / screenshot / input_text 等 GUI 工具会直接失败；`,
     '不要重试同类工具，也不要用 bash 自己搭 OCR、像素比对或 AppleScript 点击链路——那条路又慢又贵。',
-    '请先请用户切换到支持图片的模型（设置 → 模型），或明确改用 code_agent / desktop CLI 完成任务。',
+    '请先在悬浮球或设置的模型菜单切换到支持图片的模型，或明确改用 code_agent / desktop CLI 完成任务。',
   ].join('')
 }
 
