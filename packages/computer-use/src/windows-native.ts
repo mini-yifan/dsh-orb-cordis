@@ -10,7 +10,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { selectAppWindow } from './app-match.ts'
-import koffi from './koffi.ts'
+import { loadKoffi, type Koffi } from './koffi.ts'
 import { compositeCursor, cursorDrawPlacement, flipRows, resolveCursorAlpha } from './cursor.ts'
 import { appOwnerPid } from './windows-foreground.ts'
 import type { WindowsDesktopSnapshot, WindowsWindowFact } from './windows-foreground.ts'
@@ -31,8 +31,20 @@ const INPUT_MOUSE = 0
 const INPUT_KEYBOARD = 1
 const KEYEVENTF_EXTENDEDKEY = 0x0001
 const KEYEVENTF_KEYUP = 0x0002
+const CF_BITMAP = 2
+const CF_METAFILEPICT = 3
+const CF_PALETTE = 9
 const CF_UNICODETEXT = 13
+const CF_ENHMETAFILE = 14
+const CF_HDROP = 15
+const CF_OWNERDISPLAY = 0x0080
+const CF_DSPBITMAP = 0x0082
+const CF_DSPMETAFILEPICT = 0x0083
+const CF_DSPENHMETAFILE = 0x008e
+const CF_GDIOBJFIRST = 0x0300
+const CF_GDIOBJLAST = 0x03ff
 const GMEM_MOVEABLE = 0x0002
+const GMEM_INVALID_HANDLE = 0x8000
 /** Integrity RID of a normal, unelevated process (`S-1-16-8192`). */
 const MEDIUM_INTEGRITY_RID = 0x2000
 /**
@@ -42,6 +54,29 @@ const MEDIUM_INTEGRITY_RID = 0x2000
  * are left out; the plain-text entry is taken first.
  */
 const CLIPBOARD_SNAPSHOT_LIMIT_BYTES = 16 * 1024 * 1024
+const CLIPBOARD_FORMAT_LIMIT_BYTES = 32 * 1024 * 1024
+
+/**
+ * Clipboard formats whose `GetClipboardData` handle is a GDI/object handle, not an `HGLOBAL`.
+ * Passing them to `GlobalSize` or `GlobalLock` corrupts the host heap (`0xC0000374`).
+ */
+const NON_GMEM_CLIPBOARD_FORMATS = new Set([
+  CF_BITMAP,
+  CF_METAFILEPICT,
+  CF_PALETTE,
+  CF_ENHMETAFILE,
+  CF_HDROP,
+  CF_OWNERDISPLAY,
+  CF_DSPBITMAP,
+  CF_DSPMETAFILEPICT,
+  CF_DSPENHMETAFILE,
+])
+
+/** Whether `format` carries a non-HGLOBAL handle that must never be passed to `GlobalSize`/`GlobalLock`. */
+export function isNonGlobalMemoryClipboardFormat(format: number): boolean {
+  return NON_GMEM_CLIPBOARD_FORMATS.has(format)
+    || (format >= CF_GDIOBJFIRST && format <= CF_GDIOBJLAST)
+}
 const SM_XVIRTUALSCREEN = 76
 const SM_YVIRTUALSCREEN = 77
 const SM_CXVIRTUALSCREEN = 78
@@ -70,88 +105,99 @@ const DPI_PER_MONITOR_V2 = -4
 const DPI_PER_MONITOR = -3
 const FOREGROUND_RETRY_MS = 50
 
-const RECT = koffi.struct('DSH_CU_RECT', {
-  left: 'int32',
-  top: 'int32',
-  right: 'int32',
-  bottom: 'int32',
-})
+interface NativeTypes {
+  readonly CURSORINFO: ReturnType<Koffi['struct']>
+  readonly ICONINFO: ReturnType<Koffi['struct']>
+  readonly BITMAP: ReturnType<Koffi['struct']>
+  readonly INPUT: ReturnType<Koffi['struct']>
+}
 
-const POINT = koffi.struct('DSH_CU_POINT', {
-  x: 'int32',
-  y: 'int32',
-})
+let cachedTypes: NativeTypes | undefined
 
-const BITMAPINFOHEADER = koffi.struct('DSH_CU_BITMAPINFOHEADER', {
-  biSize: 'uint32',
-  biWidth: 'int32',
-  biHeight: 'int32',
-  biPlanes: 'uint16',
-  biBitCount: 'uint16',
-  biCompression: 'uint32',
-  biSizeImage: 'uint32',
-  biXPelsPerMeter: 'int32',
-  biYPelsPerMeter: 'int32',
-  biClrUsed: 'uint32',
-  biClrImportant: 'uint32',
-})
+function nativeTypes(koffi: Koffi): NativeTypes {
+  if (cachedTypes !== undefined) return cachedTypes
+  koffi.struct('DSH_CU_RECT', {
+    left: 'int32',
+    top: 'int32',
+    right: 'int32',
+    bottom: 'int32',
+  })
 
-const MOUSEINPUT = koffi.struct('DSH_CU_MOUSEINPUT', {
-  dx: 'int32',
-  dy: 'int32',
-  mouseData: 'uint32',
-  dwFlags: 'uint32',
-  time: 'uint32',
-  dwExtraInfo: 'uintptr',
-})
+  const POINT = koffi.struct('DSH_CU_POINT', {
+    x: 'int32',
+    y: 'int32',
+  })
 
-const KEYBDINPUT = koffi.struct('DSH_CU_KEYBDINPUT', {
-  wVk: 'uint16',
-  wScan: 'uint16',
-  dwFlags: 'uint32',
-  time: 'uint32',
-  dwExtraInfo: 'uintptr',
-})
+  koffi.struct('DSH_CU_BITMAPINFOHEADER', {
+    biSize: 'uint32',
+    biWidth: 'int32',
+    biHeight: 'int32',
+    biPlanes: 'uint16',
+    biBitCount: 'uint16',
+    biCompression: 'uint32',
+    biSizeImage: 'uint32',
+    biXPelsPerMeter: 'int32',
+    biYPelsPerMeter: 'int32',
+    biClrUsed: 'uint32',
+    biClrImportant: 'uint32',
+  })
 
-const INPUT_UNION = koffi.union('DSH_CU_INPUT_UNION', {
-  mi: MOUSEINPUT,
-  ki: KEYBDINPUT,
-})
+  const MOUSEINPUT = koffi.struct('DSH_CU_MOUSEINPUT', {
+    dx: 'int32',
+    dy: 'int32',
+    mouseData: 'uint32',
+    dwFlags: 'uint32',
+    time: 'uint32',
+    dwExtraInfo: 'uintptr',
+  })
 
-const INPUT = koffi.struct('DSH_CU_INPUT', {
-  type: 'uint32',
-  u: INPUT_UNION,
-})
+  const KEYBDINPUT = koffi.struct('DSH_CU_KEYBDINPUT', {
+    wVk: 'uint16',
+    wScan: 'uint16',
+    dwFlags: 'uint32',
+    time: 'uint32',
+    dwExtraInfo: 'uintptr',
+  })
 
-const CURSORINFO = koffi.struct('DSH_CU_CURSORINFO', {
-  cbSize: 'uint32',
-  flags: 'uint32',
-  hCursor: 'void *',
-  ptScreenPos: POINT,
-})
+  const INPUT_UNION = koffi.union('DSH_CU_INPUT_UNION', {
+    mi: MOUSEINPUT,
+    ki: KEYBDINPUT,
+  })
 
-const ICONINFO = koffi.struct('DSH_CU_ICONINFO', {
-  fIcon: 'int32',
-  xHotspot: 'uint32',
-  yHotspot: 'uint32',
-  hbmMask: 'void *',
-  hbmColor: 'void *',
-})
+  const INPUT = koffi.struct('DSH_CU_INPUT', {
+    type: 'uint32',
+    u: INPUT_UNION,
+  })
 
-/** `tagBITMAP`; only `bmWidth` and `bmHeight` are read. */
-const BITMAP = koffi.struct('DSH_CU_BITMAP', {
-  bmType: 'int32',
-  bmWidth: 'int32',
-  bmHeight: 'int32',
-  bmWidthBytes: 'int32',
-  bmPlanes: 'uint16',
-  bmBitsPixel: 'uint16',
-  bmBits: 'void *',
-})
+  const CURSORINFO = koffi.struct('DSH_CU_CURSORINFO', {
+    cbSize: 'uint32',
+    flags: 'uint32',
+    hCursor: 'void *',
+    ptScreenPos: POINT,
+  })
 
-void RECT
-void POINT
-void BITMAPINFOHEADER
+  const ICONINFO = koffi.struct('DSH_CU_ICONINFO', {
+    fIcon: 'int32',
+    xHotspot: 'uint32',
+    yHotspot: 'uint32',
+    hbmMask: 'void *',
+    hbmColor: 'void *',
+  })
+
+  /** `tagBITMAP`; only `bmWidth` and `bmHeight` are read. */
+  const BITMAP = koffi.struct('DSH_CU_BITMAP', {
+    bmType: 'int32',
+    bmWidth: 'int32',
+    bmHeight: 'int32',
+    bmWidthBytes: 'int32',
+    bmPlanes: 'uint16',
+    bmBitsPixel: 'uint16',
+    bmBits: 'void *',
+  })
+
+  cachedTypes = { CURSORINFO, ICONINFO, BITMAP, INPUT }
+  return cachedTypes
+}
 
 interface NativeRect {
   left: number
@@ -166,12 +212,14 @@ interface NativePoint {
 }
 
 interface NativeBindings {
-  readonly user32: ReturnType<typeof koffi.load>
-  readonly gdi32: ReturnType<typeof koffi.load>
-  readonly kernel32: ReturnType<typeof koffi.load>
-  readonly shell32: ReturnType<typeof koffi.load>
-  readonly advapi32: ReturnType<typeof koffi.load>
-  readonly dwmapi: ReturnType<typeof koffi.load>
+  readonly koffi: Koffi
+  readonly types: NativeTypes
+  readonly user32: ReturnType<Koffi['load']>
+  readonly gdi32: ReturnType<Koffi['load']>
+  readonly kernel32: ReturnType<Koffi['load']>
+  readonly shell32: ReturnType<Koffi['load']>
+  readonly advapi32: ReturnType<Koffi['load']>
+  readonly dwmapi: ReturnType<Koffi['load']>
 }
 
 type DpiContext = number | bigint
@@ -203,6 +251,8 @@ function sleepSync(ms: number): void {
 }
 
 function bind(libraries: NativeBindings): {
+  koffi: Koffi
+  types: NativeTypes
   GetForegroundWindow: () => unknown
   GetWindowRect: (hwnd: unknown, rect: NativeRect) => number
   GetWindowTextLengthW: (hwnd: unknown) => number
@@ -271,6 +321,7 @@ function bind(libraries: NativeBindings): {
   GlobalLock: (memory: unknown) => unknown
   GlobalUnlock: (memory: unknown) => number
   GlobalSize: (memory: unknown) => unknown
+  GlobalFlags: (memory: unknown) => number
   GlobalFree: (memory: unknown) => unknown
   RtlMoveMemory: (dest: unknown, source: unknown, bytes: number) => void
   OpenProcess: (access: number, inherit: number, pid: number) => unknown
@@ -282,10 +333,10 @@ function bind(libraries: NativeBindings): {
   GetSidSubAuthority: (sid: unknown, index: number) => unknown
   ShellExecuteW: (hwnd: unknown, verb: string | null, file: string, params: string | null, dir: string | null, show: number) => unknown
   DwmGetWindowAttribute: (hwnd: unknown, attribute: number, buffer: Buffer, size: number) => number
-  enumProc: ReturnType<typeof koffi.proto>
-  childProc: ReturnType<typeof koffi.proto>
+  enumProc: ReturnType<Koffi['proto']>
+  childProc: ReturnType<Koffi['proto']>
 } {
-  const { user32, gdi32, kernel32, shell32, advapi32, dwmapi } = libraries
+  const { koffi, types, user32, gdi32, kernel32, shell32, advapi32, dwmapi } = libraries
   const enumProc = koffi.proto('int __stdcall DshCuEnumWindowsProc(void *hwnd, intptr lParam)')
   const childProc = koffi.proto('int __stdcall DshCuEnumChildProc(void *hwnd, intptr lParam)')
   let setThreadDpi: ((context: DpiContext) => unknown) | undefined
@@ -306,6 +357,8 @@ function bind(libraries: NativeBindings): {
     getDpiForMonitor = undefined
   }
   return {
+    koffi,
+    types,
     GetForegroundWindow: user32.func('void * __stdcall GetForegroundWindow()'),
     GetWindowRect: user32.func('int __stdcall GetWindowRect(void *hWnd, _Out_ DSH_CU_RECT *lpRect)'),
     GetWindowTextLengthW: user32.func('int __stdcall GetWindowTextLengthW(void *hWnd)'),
@@ -362,6 +415,7 @@ function bind(libraries: NativeBindings): {
     GlobalLock: kernel32.func('void * __stdcall GlobalLock(void *hMem)'),
     GlobalUnlock: kernel32.func('int __stdcall GlobalUnlock(void *hMem)'),
     GlobalSize: kernel32.func('uintptr __stdcall GlobalSize(void *hMem)'),
+    GlobalFlags: kernel32.func('uint32 __stdcall GlobalFlags(void *hMem)'),
     GlobalFree: kernel32.func('void * __stdcall GlobalFree(void *hMem)'),
     RtlMoveMemory: kernel32.func('void __stdcall RtlMoveMemory(void *Destination, void *Source, uintptr Length)'),
     OpenProcess: kernel32.func(
@@ -469,10 +523,10 @@ function integrityRidUnchecked(api: Bindings, pid: number): number | undefined {
       if (api.GetTokenInformation(tokenHandle, TokenIntegrityLevel, info, size, needed) === 0) return undefined
       const sid = info.readBigUInt64LE(0)
       const countPtr = api.GetSidSubAuthorityCount(sid)
-      const count = koffi.decode(countPtr, 'uint8') as number
+      const count = api.koffi.decode(countPtr, 'uint8') as number
       if (count < 1) return undefined
       const ridPtr = api.GetSidSubAuthority(sid, count - 1)
-      return koffi.decode(ridPtr, 'uint32') as number
+      return api.koffi.decode(ridPtr, 'uint32') as number
     } finally {
       api.CloseHandle(tokenHandle)
     }
@@ -523,7 +577,7 @@ function sendMouse(api: Bindings, flags: number, x: number, y: number, data = 0)
       },
     },
   }
-  if (api.SendInput(1, [input], INPUT.size) !== 1) {
+  if (api.SendInput(1, [input], api.types.INPUT.size) !== 1) {
     throw new Error('computer-use: pointer input failed')
   }
 }
@@ -541,12 +595,24 @@ function postKey(api: Bindings, virtualKey: number, down: boolean, extended: boo
       },
     },
   }
-  if (api.SendInput(1, [input], INPUT.size) !== 1) {
+  if (api.SendInput(1, [input], api.types.INPUT.size) !== 1) {
     throw new Error('computer-use: keyboard input failed')
   }
 }
 
-function withClipboard(api: Bindings, write: () => void): void {
+export interface ClipboardApi {
+  OpenClipboard: (hwnd: unknown) => number
+  CloseClipboard: () => number
+  GetClipboardData: (format: number) => unknown
+  EnumClipboardFormats: (format: number) => number
+  GlobalLock: (memory: unknown) => unknown
+  GlobalUnlock: (memory: unknown) => number
+  GlobalSize: (memory: unknown) => unknown
+  GlobalFlags: (memory: unknown) => number
+  RtlMoveMemory: (dest: unknown, source: unknown, bytes: number) => void
+}
+
+function withClipboard(api: Pick<ClipboardApi, 'OpenClipboard' | 'CloseClipboard'>, write: () => void): void {
   if (api.OpenClipboard(null) === 0) throw new Error('computer-use: OpenClipboard failed')
   try {
     write()
@@ -555,31 +621,95 @@ function withClipboard(api: Bindings, write: () => void): void {
   }
 }
 
+/** Snapshot every lockable clipboard format up to 16 MiB (plain text first), skipping non-HGLOBAL formats. */
+export function snapshotClipboardWithApi(api: ClipboardApi): ClipboardSnapshot {
+  const seen: { format: number; size: number }[] = []
+  const oversized: number[] = []
+  const bytes = new Map<number, Buffer>()
+  withClipboard(api, () => {
+    let format = 0
+    for (;;) {
+      format = api.EnumClipboardFormats(format)
+      if (format === 0) break
+      if (isNonGlobalMemoryClipboardFormat(format)) continue
+      const handle = api.GetClipboardData(format)
+      if (isNull(handle)) continue
+      if ((Number(api.GlobalFlags(handle)) & GMEM_INVALID_HANDLE) !== 0) continue
+      const size = Number(api.GlobalSize(handle))
+      if (!Number.isFinite(size) || size <= 0) continue
+      if (size > CLIPBOARD_FORMAT_LIMIT_BYTES) {
+        oversized.push(format)
+        continue
+      }
+      seen.push({ format, size })
+    }
+    // Plain text first: it is the entry that matters when the budget cannot cover
+    // everything, and it is what the paste is about to overwrite.
+    seen.sort((left, right) => Number(right.format === CF_UNICODETEXT) - Number(left.format === CF_UNICODETEXT)
+      || left.size - right.size)
+    let used = 0
+    for (const entry of seen) {
+      if (used + entry.size > CLIPBOARD_SNAPSHOT_LIMIT_BYTES) continue
+      const handle = api.GetClipboardData(entry.format)
+      if (isNull(handle)) continue
+      if ((Number(api.GlobalFlags(handle)) & GMEM_INVALID_HANDLE) !== 0) continue
+      // GDI and owner-display formats are handles, not global memory; GlobalLock fails
+      // on them and the format is skipped rather than copied as garbage.
+      const locked = api.GlobalLock(handle)
+      if (isNull(locked)) continue
+      try {
+        const copy = Buffer.alloc(entry.size)
+        api.RtlMoveMemory(copy, locked, entry.size)
+        bytes.set(entry.format, copy)
+        used += entry.size
+      } finally {
+        api.GlobalUnlock(handle)
+      }
+    }
+  })
+  // A delayed-rendered format still costs one synchronous GetClipboardData above: the
+  // budget bounds the memory, not the owner's render time.
+  const entries = seen.flatMap((entry) => {
+    const copy = bytes.get(entry.format)
+    return copy === undefined ? [] : [{ format: entry.format, bytes: copy }]
+  })
+  // Whatever the clipboard held and this snapshot did not take is lost the moment a paste
+  // empties it, so it travels with the snapshot and the restore reports it.
+  const copied = new Set(entries.map((entry) => entry.format))
+  return {
+    entries,
+    dropped: [
+      ...seen.filter((entry) => !copied.has(entry.format)).map((entry) => entry.format),
+      ...oversized,
+    ],
+  }
+}
+
 function enumTopLevel(api: Bindings): unknown[] {
   const hwnds: unknown[] = []
-  const callback = koffi.register((hwnd: unknown) => {
+  const callback = api.koffi.register((hwnd: unknown) => {
     hwnds.push(hwnd)
     return 1
-  }, koffi.pointer(api.enumProc))
+  }, api.koffi.pointer(api.enumProc))
   try {
     api.EnumWindows(callback, 0)
   } finally {
-    koffi.unregister(callback)
+    api.koffi.unregister(callback)
   }
   return hwnds
 }
 
 function coreWindowPid(api: Bindings, hwnd: unknown): number | undefined {
   let found = 0
-  const callback = koffi.register((child: unknown) => {
+  const callback = api.koffi.register((child: unknown) => {
     if (classNameOf(api, child) !== 'Windows.UI.Core.CoreWindow') return 1
     found = pidOf(api, child)
     return 0
-  }, koffi.pointer(api.childProc))
+  }, api.koffi.pointer(api.childProc))
   try {
     api.EnumChildWindows(hwnd, callback, 0)
   } finally {
-    koffi.unregister(callback)
+    api.koffi.unregister(callback)
   }
   return found === 0 ? undefined : found
 }
@@ -605,9 +735,9 @@ function cloaked(api: Bindings, hwnd: unknown): boolean {
 }
 
 function bitmapSize(api: Bindings, bitmap: unknown): { width: number; height: number } | undefined {
-  const info = Buffer.alloc(BITMAP.size)
-  if (api.GetObjectW(bitmap, BITMAP.size, info) === 0) return undefined
-  const decoded = koffi.decode(info, BITMAP) as { bmWidth: number; bmHeight: number }
+  const info = Buffer.alloc(api.types.BITMAP.size)
+  if (api.GetObjectW(bitmap, api.types.BITMAP.size, info) === 0) return undefined
+  const decoded = api.koffi.decode(info, api.types.BITMAP) as { bmWidth: number; bmHeight: number }
   if (decoded.bmWidth <= 0 || decoded.bmHeight <= 0) return undefined
   return { width: decoded.bmWidth, height: decoded.bmHeight }
 }
@@ -652,14 +782,14 @@ interface NativeCursor {
  * @returns position, hotspot, and bitmaps, or undefined when no pointer is drawn.
  */
 function readCursor(api: Bindings): NativeCursor | undefined {
-  const info = Buffer.alloc(CURSORINFO.size)
-  info.writeUInt32LE(CURSORINFO.size, 0)
+  const info = Buffer.alloc(api.types.CURSORINFO.size)
+  info.writeUInt32LE(api.types.CURSORINFO.size, 0)
   if (api.GetCursorInfo(info) === 0) return undefined
-  const cursor = koffi.decode(info, CURSORINFO) as { flags: number; hCursor: unknown; ptScreenPos: NativePoint }
+  const cursor = api.koffi.decode(info, api.types.CURSORINFO) as { flags: number; hCursor: unknown; ptScreenPos: NativePoint }
   if ((cursor.flags & CURSOR_SHOWING) === 0 || isNull(cursor.hCursor)) return undefined
-  const icon = Buffer.alloc(ICONINFO.size)
+  const icon = Buffer.alloc(api.types.ICONINFO.size)
   if (api.GetIconInfo(cursor.hCursor, icon) === 0) return undefined
-  const decoded = koffi.decode(icon, ICONINFO) as {
+  const decoded = api.koffi.decode(icon, api.types.ICONINFO) as {
     xHotspot: number
     yHotspot: number
     hbmMask: unknown
@@ -760,13 +890,17 @@ function cachedAppName(api: Bindings, cache: Map<number, string>, pid: number): 
  * @returns operations that capture and post input on this machine.
  */
 export function createProductionWindowsOps(): WindowsDesktopOps {
-  if (process.arch === 'x64' && INPUT.size !== 40) {
-    throw new Error(`computer-use: INPUT size ${String(INPUT.size)} is not 40`)
+  const koffi = loadKoffi()
+  const types = nativeTypes(koffi)
+  if (process.arch === 'x64' && types.INPUT.size !== 40) {
+    throw new Error(`computer-use: INPUT size ${String(types.INPUT.size)} is not 40`)
   }
-  if (process.arch === 'x64' && (CURSORINFO.size !== 24 || ICONINFO.size !== 32 || BITMAP.size !== 32)) {
+  if (process.arch === 'x64' && (types.CURSORINFO.size !== 24 || types.ICONINFO.size !== 32 || types.BITMAP.size !== 32)) {
     throw new Error('computer-use: cursor structs are not laid out for x64')
   }
   const libraries: NativeBindings = {
+    koffi,
+    types,
     user32: koffi.load('user32.dll'),
     gdi32: koffi.load('gdi32.dll'),
     kernel32: koffi.load('kernel32.dll'),
@@ -1004,52 +1138,7 @@ export function createProductionWindowsOps(): WindowsDesktopOps {
       postKey(api, virtualKey, down, extended)
     },
     saveClipboard() {
-      const seen: { format: number; size: number }[] = []
-      const bytes = new Map<number, Buffer>()
-      withClipboard(api, () => {
-        let format = 0
-        for (;;) {
-          format = api.EnumClipboardFormats(format)
-          if (format === 0) break
-          const handle = api.GetClipboardData(format)
-          if (isNull(handle)) continue
-          const size = Number(api.GlobalSize(handle))
-          if (!Number.isFinite(size) || size <= 0) continue
-          seen.push({ format, size })
-        }
-        // Plain text first: it is the entry that matters when the budget cannot cover
-        // everything, and it is what the paste is about to overwrite.
-        seen.sort((left, right) => Number(right.format === CF_UNICODETEXT) - Number(left.format === CF_UNICODETEXT)
-          || left.size - right.size)
-        let used = 0
-        for (const entry of seen) {
-          if (used + entry.size > CLIPBOARD_SNAPSHOT_LIMIT_BYTES) continue
-          const handle = api.GetClipboardData(entry.format)
-          if (isNull(handle)) continue
-          // GDI and owner-display formats are handles, not global memory; GlobalLock fails
-          // on them and the format is skipped rather than copied as garbage.
-          const locked = api.GlobalLock(handle)
-          if (isNull(locked)) continue
-          try {
-            const copy = Buffer.alloc(entry.size)
-            api.RtlMoveMemory(copy, locked, entry.size)
-            bytes.set(entry.format, copy)
-            used += entry.size
-          } finally {
-            api.GlobalUnlock(handle)
-          }
-        }
-      })
-      // A delayed-rendered format still costs one synchronous GetClipboardData above: the
-      // budget bounds the memory, not the owner's render time.
-      const entries = seen.flatMap((entry) => {
-        const copy = bytes.get(entry.format)
-        return copy === undefined ? [] : [{ format: entry.format, bytes: copy }]
-      })
-      // Whatever the clipboard held and this snapshot did not take is lost the moment a paste
-      // empties it, so it travels with the snapshot and the restore reports it.
-      const copied = new Set(entries.map((entry) => entry.format))
-      return { entries, dropped: seen.filter((entry) => !copied.has(entry.format)).map((entry) => entry.format) }
+      return snapshotClipboardWithApi(api)
     },
     restoreClipboard(snapshot) {
       let restored = 0

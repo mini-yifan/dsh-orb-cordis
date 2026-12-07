@@ -5,6 +5,11 @@ import { actionText, denialText, failureText } from '../src/errors.ts'
 import { RefBook } from '../src/sessions.ts'
 import { agentSessionId } from '../src/sessions.ts'
 import type { SnapshotData } from '../src/protocol.ts'
+import {
+  isNonGlobalMemoryClipboardFormat,
+  snapshotClipboardWithApi,
+  type ClipboardApi,
+} from '../src/win-clipboard.ts'
 
 test('config fills every default', () => {
   const resolved = resolveConfig()
@@ -114,4 +119,60 @@ test('the ref book preserves depth, merges root drills, and registers find refs'
   )
   assert.equal(book.lookup('@s_find:e52')?.known, true)
   assert.equal(book.lookup('@s_find:e52')?.windowId, 'w-99')
+})
+
+test('win-clipboard snapshot skips non-GMEM formats, invalid handles, and >32 MiB blocks', () => {
+  const forbiddenCalls: number[] = []
+  const textBytes = Buffer.from('abc\0', 'utf16le')
+  const formats = [2, 3, 9, 14, 15, 0x0080, 0x0082, 0x0083, 0x008e, 0x0305, 50001, 50002, 13]
+  const handles: Record<number, { handle: number; flags: number; size: number; data?: Buffer }> = {
+    50001: { handle: 101, flags: 0x8000, size: 64 },
+    50002: { handle: 102, flags: 0, size: 64 * 1024 * 1024 },
+    13: { handle: 103, flags: 0, size: textBytes.length, data: textBytes },
+  }
+  const api: ClipboardApi = {
+    OpenClipboard: () => 1,
+    EmptyClipboard: () => 1,
+    SetClipboardData: () => 1,
+    CloseClipboard: () => 1,
+    EnumClipboardFormats: (prev) => {
+      if (prev === 0) return formats[0] ?? 0
+      const idx = formats.indexOf(prev)
+      return idx >= 0 && idx + 1 < formats.length ? (formats[idx + 1] ?? 0) : 0
+    },
+    GetClipboardData: (format) => {
+      if (isNonGlobalMemoryClipboardFormat(format)) forbiddenCalls.push(format)
+      return handles[format]?.handle ?? 999
+    },
+    GlobalAlloc: () => 1,
+    GlobalFlags: (handle) => {
+      const entry = Object.values(handles).find(item => item.handle === handle)
+      if (entry === undefined) forbiddenCalls.push(-(handle as number))
+      return entry?.flags ?? 0
+    },
+    GlobalSize: (handle) => {
+      const entry = Object.values(handles).find(item => item.handle === handle)
+      if (entry === undefined || entry.flags !== 0) forbiddenCalls.push(-(handle as number))
+      return entry?.size ?? 0
+    },
+    GlobalLock: (handle) => {
+      const entry = Object.values(handles).find(item => item.handle === handle)
+      if (entry === undefined || entry.flags !== 0 || entry.size > 32 * 1024 * 1024) {
+        forbiddenCalls.push(-(handle as number))
+        return null
+      }
+      return entry.data ?? null
+    },
+    GlobalUnlock: () => 1,
+    GlobalFree: () => null,
+    RtlMoveMemory: (dst, src, len) => {
+      Buffer.from(src as Buffer).copy(dst as Buffer, 0, 0, len)
+    },
+  }
+  const snap = snapshotClipboardWithApi(api)
+  assert.deepEqual(forbiddenCalls, [])
+  assert.equal(snap.entries.length, 1)
+  assert.equal(snap.entries[0]?.format, 13)
+  assert.deepEqual(snap.entries[0]?.bytes, textBytes)
+  assert.deepEqual(snap.dropped, [50002])
 })

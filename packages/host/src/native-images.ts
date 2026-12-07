@@ -81,7 +81,15 @@ export function stageKoffi(packageRoot: string, cacheRoot: string): string | und
   const version = (JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }).version
   if (typeof version !== 'string' || !/^[\w.+-]+$/.test(version)) return undefined
   const target = join(cacheRoot, `koffi-${version}`)
-  if (existsSync(join(target, READY_MARKER))) return target
+  if (existsSync(join(target, READY_MARKER)) && !hasHardlinkedNativeImage(target)) return target
+  if (existsSync(target)) {
+    try {
+      rmSync(target, { recursive: true, force: true })
+    } catch {
+      // Staged copy is still mapped by another process; keep using it rather than failing startup.
+      return target
+    }
+  }
   const partial = `${target}.partial-${process.pid}`
   rmSync(partial, { recursive: true, force: true })
   for (const entry of ['koffi', '@koromix']) {
@@ -162,6 +170,18 @@ function nativeImages(packageRoot: string): string[] {
   }
   walk('')
   return found
+}
+
+/** Whether any `.node`/`.dll`/`.exe` in `root` shares its inode via a hard link. */
+function hasHardlinkedNativeImage(root: string): boolean {
+  for (const relative of nativeImages(root)) {
+    try {
+      if (lstatSync(join(root, relative)).nlink > 1) return true
+    } catch {
+      // Unreadable entry; let staging proceed cleanly.
+    }
+  }
+  return false
 }
 
 function extension(name: string): string {

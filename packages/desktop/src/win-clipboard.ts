@@ -11,9 +11,45 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
+const CF_BITMAP = 2
+const CF_METAFILEPICT = 3
+const CF_PALETTE = 9
 const CF_UNICODETEXT = 13
+const CF_ENHMETAFILE = 14
+const CF_HDROP = 15
+const CF_OWNERDISPLAY = 0x0080
+const CF_DSPBITMAP = 0x0082
+const CF_DSPMETAFILEPICT = 0x0083
+const CF_DSPENHMETAFILE = 0x008e
+const CF_GDIOBJFIRST = 0x0300
+const CF_GDIOBJLAST = 0x03ff
 const GMEM_MOVEABLE = 0x0002
+const GMEM_INVALID_HANDLE = 0x8000
 const CLIPBOARD_SNAPSHOT_LIMIT_BYTES = 16 * 1024 * 1024
+const CLIPBOARD_FORMAT_LIMIT_BYTES = 32 * 1024 * 1024
+
+/**
+ * Clipboard formats whose `GetClipboardData` handle is a GDI or system object handle
+ * rather than an `HGLOBAL`. Passing them to `GlobalSize` or `GlobalLock` is undefined
+ * behaviour and corrupts the Electron host heap (`0xC0000374`).
+ */
+const NON_GMEM_CLIPBOARD_FORMATS = new Set([
+  CF_BITMAP,
+  CF_METAFILEPICT,
+  CF_PALETTE,
+  CF_ENHMETAFILE,
+  CF_HDROP,
+  CF_OWNERDISPLAY,
+  CF_DSPBITMAP,
+  CF_DSPMETAFILEPICT,
+  CF_DSPENHMETAFILE,
+])
+
+/** Whether `format` carries a non-HGLOBAL handle that must never be passed to `GlobalSize`/`GlobalLock`. */
+export function isNonGlobalMemoryClipboardFormat(format: number): boolean {
+  return NON_GMEM_CLIPBOARD_FORMATS.has(format)
+    || (format >= CF_GDIOBJFIRST && format <= CF_GDIOBJLAST)
+}
 
 export interface WindowsClipboardEntry {
   readonly format: number
@@ -25,7 +61,7 @@ export interface WindowsClipboardSnapshot {
   readonly dropped: readonly number[]
 }
 
-interface ClipboardApi {
+export interface ClipboardApi {
   OpenClipboard: (hwnd: unknown) => number
   EmptyClipboard: () => number
   SetClipboardData: (format: number, memory: unknown) => unknown
@@ -36,6 +72,7 @@ interface ClipboardApi {
   GlobalLock: (memory: unknown) => unknown
   GlobalUnlock: (memory: unknown) => number
   GlobalSize: (memory: unknown) => number | bigint
+  GlobalFlags: (memory: unknown) => number
   GlobalFree: (memory: unknown) => unknown
   RtlMoveMemory: (dst: unknown, src: unknown, length: number) => void
 }
@@ -77,6 +114,7 @@ function clipboardApi(): ClipboardApi {
     GlobalLock: kernel32.func('void * __stdcall GlobalLock(void *hMem)'),
     GlobalUnlock: kernel32.func('int __stdcall GlobalUnlock(void *hMem)'),
     GlobalSize: kernel32.func('uintptr __stdcall GlobalSize(void *hMem)'),
+    GlobalFlags: kernel32.func('uint32 __stdcall GlobalFlags(void *hMem)'),
     GlobalFree: kernel32.func('void * __stdcall GlobalFree(void *hMem)'),
     RtlMoveMemory: kernel32.func('void __stdcall RtlMoveMemory(void *Destination, void *Source, uintptr Length)'),
   }
@@ -92,20 +130,26 @@ function withClipboard(api: ClipboardApi, fn: () => void): void {
   }
 }
 
-/** Snapshot every lockable clipboard format up to 16 MiB (plain text first). */
-export function saveWindowsClipboard(): WindowsClipboardSnapshot {
-  const api = clipboardApi()
+/** Snapshot every lockable clipboard format up to 16 MiB (plain text first) using `api`. */
+export function snapshotClipboardWithApi(api: ClipboardApi): WindowsClipboardSnapshot {
   const seen: { format: number; size: number }[] = []
+  const oversized: number[] = []
   const bytes = new Map<number, Buffer>()
   withClipboard(api, () => {
     let format = 0
     for (;;) {
       format = api.EnumClipboardFormats(format)
       if (format === 0) break
+      if (isNonGlobalMemoryClipboardFormat(format)) continue
       const handle = api.GetClipboardData(format)
       if (isNullHandle(handle)) continue
+      if ((Number(api.GlobalFlags(handle)) & GMEM_INVALID_HANDLE) !== 0) continue
       const size = Number(api.GlobalSize(handle))
       if (!Number.isFinite(size) || size <= 0) continue
+      if (size > CLIPBOARD_FORMAT_LIMIT_BYTES) {
+        oversized.push(format)
+        continue
+      }
       seen.push({ format, size })
     }
     seen.sort((left, right) =>
@@ -117,6 +161,7 @@ export function saveWindowsClipboard(): WindowsClipboardSnapshot {
       if (used + entry.size > CLIPBOARD_SNAPSHOT_LIMIT_BYTES) continue
       const handle = api.GetClipboardData(entry.format)
       if (isNullHandle(handle)) continue
+      if ((Number(api.GlobalFlags(handle)) & GMEM_INVALID_HANDLE) !== 0) continue
       const locked = api.GlobalLock(handle)
       if (isNullHandle(locked)) continue
       try {
@@ -136,8 +181,16 @@ export function saveWindowsClipboard(): WindowsClipboardSnapshot {
   const copied = new Set(entries.map(entry => entry.format))
   return {
     entries,
-    dropped: seen.filter(entry => !copied.has(entry.format)).map(entry => entry.format),
+    dropped: [
+      ...seen.filter(entry => !copied.has(entry.format)).map(entry => entry.format),
+      ...oversized,
+    ],
   }
+}
+
+/** Snapshot every lockable clipboard format up to 16 MiB (plain text first). */
+export function saveWindowsClipboard(): WindowsClipboardSnapshot {
+  return snapshotClipboardWithApi(clipboardApi())
 }
 
 /** Replace the clipboard with UTF-16LE text for `Ctrl+V`. */

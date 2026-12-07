@@ -10,8 +10,7 @@
  * @module @dsh-orb/desktop/src/cli-path
  */
 
-import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { NATIVE_VERSION, cliName, nativeKey, packagedCliDir, type NativeKey } from './native-paths.ts'
@@ -50,7 +49,7 @@ export function apply(): void {
         if (!statSync(from).isFile()) continue
         const to = join(target, entry)
         copyFileSync(from, to)
-        if (!entry.endsWith('.exe')) execFileSync('chmod', ['755', to])
+        if (process.platform !== 'win32' && !entry.endsWith('.exe')) chmodSync(to, 0o755)
       }
     }
     const path = process.env.PATH ?? ''

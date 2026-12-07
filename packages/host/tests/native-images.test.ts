@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,6 +61,23 @@ describe('koffi staging', () => {
     rmSync(join(staged, 'node_modules', 'koffi', 'package.json'))
     assert.equal(stageKoffi(pkg, cache), staged, 'a finished copy is reused, not rewritten')
     assert.equal(existsSync(join(staged, 'node_modules', 'koffi', 'package.json')), false)
+  })
+
+  it('re-stages koffi when an existing cached .node binary is hardlinked to another path', () => {
+    const pkg = installedPackage()
+    const cache = join(root, 'cache-hardlink')
+    const version = (JSON.parse(readFileSync(join(pkg, 'node_modules', 'koffi', 'package.json'), 'utf8')) as { version: string }).version
+    const target = join(cache, `koffi-${version}`)
+    const nodeRel = join('node_modules', '@koromix', 'dummy', 'koffi.node')
+    mkdirSync(join(pkg, 'node_modules', '@koromix', 'dummy'), { recursive: true })
+    writeFileSync(join(pkg, nodeRel), 'real-binary')
+    mkdirSync(join(target, 'node_modules', '@koromix', 'dummy'), { recursive: true })
+    linkSync(join(pkg, nodeRel), join(target, nodeRel))
+    writeFileSync(join(target, '.ready'), '')
+    assert.ok(lstatSync(join(target, nodeRel)).nlink > 1)
+    const staged = stageKoffi(pkg, cache)
+    assert.equal(staged, target)
+    assert.equal(lstatSync(join(target, nodeRel)).nlink, 1)
   })
 
   it('stages nothing for a package without koffi', () => {
