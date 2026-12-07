@@ -64,6 +64,9 @@
             name: 'dsh-orb/computer-use'
             config:
               postActionWaitMs: 600
+          # 兼容与省 token 附加层：只挂在本预设上，不改 GUI 工具本身。
+          - id: orb-cu-compat
+            name: 'dsh-orb/compat'
           - id: tool-code-agent
             name: 'dsh-orb/computer-use/code-agent'
           - id: tool-device-agent
