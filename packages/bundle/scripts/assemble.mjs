@@ -67,6 +67,8 @@ await rewrite(clientFile, OLD_CLIENT_ID, NEW_CLIENT_ID, 1)
 await copyFrom('host', 'lib', join(dist, 'host'))
 await copyFrom('computer-use', 'lib', join(dist, 'computer-use'))
 await chmod(join(dist, 'computer-use', 'macos-sck-capture'), 0o755)
+// 兼容/省 token 附加层是纯 ESM，原样拷贝，不参与构建。
+await copyFrom('bundle', 'compat', join(dist, 'compat'))
 
 // Background desktop control: the plugin row and the platform libraries travel
 // together, so a user never downloads anything beyond the plugin itself.

@@ -93,5 +93,9 @@
   config:
     postActionWaitMs: 600
 
+# 兼容与省 token 附加层：纯 ESM，只在这个预设内生效。
+- id: orb-cu-compat
+  name: '../../../bundle/compat/index.js'
+
 - id: tool-code-agent
   name: '../../src/code-agent.ts'

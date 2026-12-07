@@ -60,6 +60,7 @@ Every conversation on the ball runs Computer Use: the first message automaticall
 - **macOS**: the first time you operate the screen, the system permission dialogs are attributed to **DeepSeek Harness** (desktop) or your terminal (`dsh web`) — authorize that process. The ball's onboarding layer walks you through Screen Recording and Accessibility.
 - **Windows**: no system-permission onboarding is needed; windows running as administrator refuse to be clicked or typed into.
 - Installing this plugin is the consent gate: the GUI tools never ask per click.
+- Comes with a compatibility / token-saving layer `dsh-orb/compat`: when the model does not declare image input it says so instead of hacking through bash; oversized tool output keeps head and tail, duplicate text/screenshots are elided, and a long shell streak without observation inserts one corrective note. See [`docs/17-cu-compat.md`](docs/17-cu-compat.md).
 
 ## How it works
 
