@@ -3,8 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { executeTestTool, mountCoreToolsRuntime } from './fixtures/dsh-runtime.ts'
 
 function trivial(name: string) {
   return defineTool({
@@ -41,8 +40,7 @@ describe('desktop ownership mechanism', () => {
   it('cannot hide the GUI tools with a restriction, but a scoped guard does decide per agent', async () => {
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
 
     // Global registration, like the app-level shell plugin.
     ctx.tools.register(trivial('bash'))
@@ -55,10 +53,12 @@ describe('desktop ownership mechanism', () => {
     // Scoped registration, like the preset's own GUI tools.
     scope.ctx.tools.register(trivial('click'))
 
-    // An inherited global tool IS restrictable; a tool the scope owns is not.
+    // An inherited global tool IS restrictable; a tool the scope owns is exempt even when denied.
     const inherited = scope.ctx.tools.restrict({ deny: ['bash'] })
-    expect(() => scope.ctx.tools.restrict({ deny: ['click'] })).toThrow(/unknown global tool "click"/)
-    expect(ctx.tools.schemas(agent).map(schema => schema.name)).toEqual(['click'])
+    const ownDeny = scope.ctx.tools.restrict({ deny: ['click'] })
+    expect(() => scope.ctx.tools.restrict({ allow: ['click'] })).toThrow(/unknown inherited tool "click"/)
+    expect(ctx.tools.getAll(agent).map(schema => schema.name)).toEqual(['click'])
+    ownDeny()
     inherited()
 
     // A guard registered through the agent's scope carries that agent's identity. Scope layers are
@@ -66,7 +66,7 @@ describe('desktop ownership mechanism', () => {
     scope.ctx.tools.guard(execution => (
       execution.agent === agent ? 'denied for the background session' : undefined
     ))
-    const call = (handle: Agent) => ctx.tools.execute({
+    const call = (handle: Agent) => executeTestTool(ctx, {
       signal: new AbortController().signal,
       callId: 'ownership-probe' as never,
       name: 'click',

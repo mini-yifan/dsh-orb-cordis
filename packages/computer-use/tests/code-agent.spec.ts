@@ -3,9 +3,8 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { createTestSession, executeTestTool, mountCoreToolsRuntime, testExecutionMode } from './fixtures/dsh-runtime.ts'
 import { apply, BACKGROUND_ROLE, inject, name, queuedTaskText, slugFromTask, STATUS_TOOL_NAME, STOP_TOOL_NAME, STOP_WAIT_MS, TOOL_NAME, uniqueDirectory } from '../src/code-agent.ts'
 import { sharedCodeAgentRegistry } from '../src/code-agent-registry.ts'
 import {
@@ -299,8 +298,7 @@ async function setup(options: {
 } = {}) {
   const ctx = new Context()
   contexts.push(ctx)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountCoreToolsRuntime(ctx)
   const created: CreateRequest[] = []
   const prompted: PromptRequest[] = []
   const selected: SelectModelRequest[] = []
@@ -425,7 +423,7 @@ function execute(
   toolName: string = TOOL_NAME,
   signal: AbortSignal = SIGNAL,
 ) {
-  return ctx.tools.execute({
+  return executeTestTool(ctx, {
     signal,
     callId: ToolCallId('code-agent-1'),
     name: toolName,
@@ -440,10 +438,9 @@ describe('code_agent plugin', () => {
     expect(inject).toEqual(['tools', 'sessionController', 'agentDefaultModel'])
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
     await ctx.plugin({ name, inject, apply })
-    expect(ctx.tools.schemas().map(schema => schema.name)).toEqual([])
+    expect(ctx.tools.getAll().map(schema => schema.name)).toEqual([])
   })
 
   it('creates a desktop session without subagent origin and queues the task', async () => {
@@ -586,8 +583,7 @@ describe('code_agent plugin', () => {
   it('queues the same user/message event a sidebar session would receive', async () => {
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
     const sessions = new Map<string, Session>()
     let created = 0
     ctx.provide('sessionController', {
@@ -598,7 +594,7 @@ describe('code_agent plugin', () => {
         })
         const id = created === 0 ? STANDARD : STANDARD_B
         created += 1
-        sessions.set(id, Session.create(id))
+        sessions.set(id, createTestSession(id))
         return { sessionId: id, agentPreset: 'desktop' }
       },
       async prompt(request: PromptRequest) {
@@ -664,7 +660,7 @@ describe('code_agent plugin', () => {
     expect(POLICY).toContain('Never start that work with tools alone')
     expect(POLICY).toContain('this computer')
     expect(POLICY).toContain('device_agent')
-    const schema = ctx.tools.schemas().find(entry => entry.name === TOOL_NAME)
+    const schema = ctx.tools.getAll().find(entry => entry.name === TOOL_NAME)
     expect(schema?.description).toContain('THIS computer')
     expect(schema?.description).toContain('device_agent')
     expect(schema?.description).toContain('Omit session_id')
@@ -689,7 +685,7 @@ describe('code_agent plugin', () => {
         session_id: STANDARD,
       },
     })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL,
       callId: ToolCallId('code-agent-1'),
       name: TOOL_NAME,
@@ -1189,7 +1185,7 @@ describe('code_agent plugin', () => {
       expect(text(stopped)).toContain('still stopping')
       expect(text(stopped)).not.toContain('The session is idle')
       expect(sharedCodeAgentRegistry().list().find(item => item.sessionId === STANDARD)?.state).toBe('running')
-      expect(ctx.tools.executionMode({
+      expect(testExecutionMode(ctx, {
         signal: SIGNAL,
         callId: ToolCallId('stop-mode-1'),
         name: STOP_TOOL_NAME,

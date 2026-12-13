@@ -84,7 +84,7 @@ Helper（自带的下载版 Electron，独立 userData）
 
 ## 环境要求
 
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)：桌面版，或 CLI 的 `dsh web`。按 dsh `0.1.7-rc.2` 编译；声明的兼容范围是 `>=0.1.7-rc.2 <0.3.0-0`。
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)：桌面版，或 CLI 的 `dsh web`。按 dsh `0.3.0-rc.1` 编译；声明的兼容范围是 `>=0.1.7-rc.2 <0.4.0-0`。
 - macOS（Apple Silicon / Intel）或 Windows x64。Linux 会加载插件但不建球——后台代码会话仍可用。
 - Node.js `^22.19.0 || >=24.0.0` 与 pnpm `11.7.0`（仅从源码构建时需要）。
 
@@ -144,7 +144,7 @@ pnpm build       # 构建全部包并装配 bundle
 ## 状态与已知限制
 
 - **划词工具条**：在任意应用里选中文字后出现搜索 / 翻译 / 发给 AI 三个动作。**翻译不进对话历史**——它显示在悬浮球里、带「未计入对话」标记，收起再展开仍在，但模型看不到它。细节见 [docs/11-selection.md](docs/11-selection.md)。
-- 按 dsh `0.1.7-rc.2` 构建与测试；兼容范围内的新版 dsh 可能需要重新验证。dsh `0.2.1-rc.1` 不再注册 `cwd` 提示词变量，Computer Use 的 persona 因此不能再引用它——工作目录改由运行时上下文给出。
+- 按 dsh `0.3.0-rc.1` 构建与测试；兼容范围内的新版 dsh 可能需要重新验证。dsh `0.2.1-rc.1` 不再注册 `cwd` 提示词变量，Computer Use 的 persona 因此不能再引用它——工作目录改由运行时上下文给出；dsh `0.3.0-rc.1` 起模型目录改读 `modelController.catalog()`，会话插件记录改用 `@deepseek-ai/dsh-session-store` 的 `appendPluginRecord`。
 - Linux 上没有悬浮球；无显示器的环境仍可跑后台代码会话。
 - macOS 权限弹窗写的是 DeepSeek Harness 或终端，不是本插件——权限归属承载 Agent 的进程，这是系统行为。
 

@@ -733,7 +733,7 @@ describe('settings section', () => {
     page.snapshot.helperError = ''
   })
 
-  it('shows the 0.3.2 release note once, with two ways to close it', async () => {
+  it('shows the 0.3.3 release note once, with two ways to close it', async () => {
     const note = { id: WHATS_NEW_VERSION, version: WHATS_NEW_VERSION }
     const cardOf = (view) => find(view, (node) => String(node.props?.className).includes('dsh-orb-set-whats-new'))[0]
     const said = (node) => {
@@ -754,9 +754,9 @@ describe('settings section', () => {
     assert.ok(card, 'the first open of the settings page shows the note')
     assert.equal(card.props.role, 'region')
     assert.equal(card.props['aria-labelledby'], 'dsh-orb-set-whats-new-title')
-    assert.match(said(card), /悬浮球 0\.3\.2 更新/)
+    assert.match(said(card), /悬浮球 0\.3\.3 更新/)
+    assert.match(said(card), /兼容 DSH 0\.3\.0-rc\.1/)
     assert.match(said(card), /跨设备直连读写与命令/)
-    assert.match(said(card), /跨设备操作审批卡与访问记录/)
     assert.match(said(card), /最短路径路由与实时打断/)
     assert.match(said(card), /多设备互联与后台桌面模式/)
     const known = find(card, (node) => node.type === 'button' && String(node.props?.className).includes('dsh-orb-set-whats-new-known'))[0]
@@ -783,9 +783,9 @@ describe('settings section', () => {
     english.setLang('en')
     view = await loaded(english)
     const englishCard = cardOf(view)
-    assert.match(said(englishCard), /Floating ball 0\.3\.2 update/)
+    assert.match(said(englishCard), /Floating ball 0\.3\.3 update/)
+    assert.match(said(englishCard), /DSH 0\.3\.0-rc\.1 compatibility/)
     assert.match(said(englishCard), /Direct cross-device FS & exec/)
-    assert.match(said(englishCard), /Approval cards & access log/)
     assert.match(said(englishCard), /Got it/)
 
     // Linux, a mismatched client copy, and an absent field all stay dark.

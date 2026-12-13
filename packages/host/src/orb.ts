@@ -152,7 +152,10 @@ export interface OrbContext {
       readonly reasoningEffort?: string
     }): Promise<unknown>
     cancel(request: { readonly sessionId: string }): Promise<unknown>
-    modelCatalog(): unknown
+    modelCatalog?(): unknown
+  }
+  readonly modelController?: {
+    catalog(): unknown
   }
   readonly sessions: {
     get(id: string): {
@@ -173,6 +176,7 @@ export interface OrbContext {
     }): Promise<void>
   }
   effect(execute: () => void | (() => void)): void
+  inject?(deps: readonly string[], callback: (ctx: unknown) => void): unknown
   get(name: string): unknown
   provide(name: string, value: unknown): void
   on(

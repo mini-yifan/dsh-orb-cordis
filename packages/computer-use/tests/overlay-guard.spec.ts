@@ -3,23 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import {
-  LlmAdapter,
-  LlmRuntime,
-  ToolCallId,
-  type GenerateOptions,
-  type LlmModelInfo,
-  type LlmResolvedModelInfo,
-  type StreamChunk,
-} from '@deepseek-ai/dsh-llm'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { LlmAdapter, LlmRuntime, ToolCallId, type GenerateOptions, type LlmModelInfo, type LlmResolvedModelInfo, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import { createFakeDesktopBackend } from '../src/fake.ts'
 import { wrapDesktopBackend, type ComputerUseOverlayGuard } from '../src/overlay-guard.ts'
 import { activeCaptureExcludeWindowIds } from '../src/capture-exclude.ts'
 import type { DesktopBackend } from '../src/backend.ts'
-import { Session, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { createTestSession, executeTestTool, mountCoreToolsRuntime } from './fixtures/dsh-runtime.ts'
 
 const platformBackend = vi.hoisted(() => {
   const png = Buffer.from(
@@ -360,15 +351,14 @@ describe('apply overlay guard wiring', () => {
     contexts.push(host)
     const home = await mkdtemp(join(tmpdir(), 'dsh-cu-unguarded-'))
     homes.push(home)
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
     apply(host, { postActionWaitMs: 0 })
-    const result = await host.tools.execute({
+    const result = await executeTestTool(host, {
       signal: SIGNAL,
       callId: ToolCallId('unguarded-click'),
       name: 'click',
@@ -391,15 +381,14 @@ describe('apply overlay guard wiring', () => {
       withCapture: () => Promise.reject(new Error('cloaked-capture')),
       withInput: () => Promise.reject(new Error('cloaked-input')),
     }))
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
     apply(host, { postActionWaitMs: 0 })
-    const result = await host.tools.execute({
+    const result = await executeTestTool(host, {
       signal: SIGNAL,
       callId: ToolCallId('guard-click'),
       name: 'click',
@@ -418,8 +407,7 @@ describe('apply overlay guard wiring', () => {
     contexts.push(host)
     const home = await mkdtemp(join(tmpdir(), 'dsh-cu-guard-late-'))
     homes.push(home)
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
@@ -431,7 +419,7 @@ describe('apply overlay guard wiring', () => {
       withInput: () => Promise.reject(new Error('cloaked-input')),
     }))
     platformBackend.click.mockClear()
-    const result = await host.tools.execute({
+    const result = await executeTestTool(host, {
       signal: SIGNAL,
       callId: ToolCallId('guard-late-click'),
       name: 'click',
@@ -455,15 +443,14 @@ describe('apply overlay guard wiring', () => {
       withCapture: () => Promise.reject(new Error('cloaked-capture')),
       withInput: () => Promise.reject(new Error('cloaked-input')),
     }))
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
     apply(host.extend(), { postActionWaitMs: 0 })
-    const result = await host.tools.execute({
+    const result = await executeTestTool(host, {
       signal: SIGNAL,
       callId: ToolCallId('guard-child-click'),
       name: 'click',
@@ -489,15 +476,14 @@ describe('apply overlay guard wiring', () => {
         return Promise.resolve()
       },
     }))
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
     apply(host, { postActionWaitMs: 0 })
-    const session = Session.create(SessionId('computer-use-frame-turn'))
+    const session = createTestSession(SessionId('computer-use-frame-turn'))
     host.emit('session/event', session, {
       type: 'turn/end',
       seq: SessionSeq(1),
@@ -519,15 +505,14 @@ describe('apply overlay guard wiring', () => {
         return Promise.resolve()
       },
     }))
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
     apply(host, { postActionWaitMs: 0 })
-    const session = Session.create(SessionId('computer-use-frame-turn-abort'))
+    const session = createTestSession(SessionId('computer-use-frame-turn-abort'))
     host.emit('session/event', session, {
       type: 'turn/end',
       seq: SessionSeq(1),

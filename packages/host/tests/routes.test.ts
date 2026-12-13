@@ -214,6 +214,35 @@ describe('settings routes', () => {
     await handler(request('GET', '/.dsh-orb/models', undefined, { 'x-dsh-user': 'ok' }), models)
     assert.equal(JSON.parse(models.body.toString('utf8')).groups[0].models[0].id, 'deepseek-flash')
 
+    // DSH 0.3+: verify `/models` works when `sessionController.modelCatalog` is absent and `modelController` provides `catalog()`.
+    let v3Handler: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | undefined
+    const v3Dispose = registerOrbRoutes({
+      ctx: {
+        webServer: {
+          register(route) {
+            v3Handler = route.handler
+            return () => { v3Handler = undefined }
+          },
+        },
+        connection: { admit: () => ({ peer: { id: 'local' } }) },
+        sessionController: {},
+        get(name: string) {
+          if (name !== 'modelController') return undefined
+          return {
+            catalog: () => ({ groups: [{ id: 'deepseek-account', name: 'Account', models: [{ id: 'deepseek-pro', name: 'Pro' }] }] }),
+          }
+        },
+      },
+      store,
+      tcc: new TccMonitor(),
+      control,
+    })
+    assert.ok(v3Handler)
+    const v3Models = response()
+    await v3Handler(request('GET', '/.dsh-orb/models', undefined, { 'x-dsh-user': 'ok' }), v3Models)
+    assert.equal(JSON.parse(v3Models.body.toString('utf8')).groups[0].models[0].id, 'deepseek-pro')
+    v3Dispose()
+
     const overlay = response()
     await handler(request('POST', '/.dsh-orb/overlay-model', JSON.stringify({
       provider: 'deepseek-official',

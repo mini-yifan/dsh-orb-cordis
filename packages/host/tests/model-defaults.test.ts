@@ -100,4 +100,29 @@ describe('model defaults', () => {
     await assert.rejects(refreshModelFallback(source, store), /catalog unavailable/)
     assert.deepEqual(store.models().overlay, DEFAULT_MODEL)
   })
+
+  it('prefers modelController.catalog over legacy sessionController and tolerates absent catalogs', async () => {
+    const store = new ProfileStore(profile())
+    // Direct modelController (dsh 0.3+).
+    const viaDirect = await refreshModelFallback({
+      modelController: { catalog: () => ({ groups: [official, account] }) },
+      sessionController: {},
+      agentDefaultModel: { currentSelection: () => flash },
+    }, store)
+    assert.deepEqual(viaDirect.catalog.groups.map((group) => group.id), ['deepseek-official', 'deepseek-account'])
+    assert.equal(viaDirect.changed, true)
+    assert.deepEqual(store.models(), { overlay: flash, background: flash })
+
+    // Service lookup via ctx.get('modelController') when modelController mounts lazily.
+    const viaLookup = await refreshModelFallback({
+      sessionController: {},
+      get: (name) => name === 'modelController' ? { catalog: () => ({ groups: [official] }) } : undefined,
+      agentDefaultModel: { currentSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-flash' }) },
+    }, store)
+    assert.deepEqual(viaLookup.catalog.groups.map((group) => group.id), ['deepseek-official'])
+
+    // Neither controller has a catalog yet: degrades cleanly to an empty catalog instead of throwing.
+    const empty = await refreshModelFallback({ sessionController: {} }, store)
+    assert.deepEqual(empty.catalog, { groups: [] })
+  })
 })

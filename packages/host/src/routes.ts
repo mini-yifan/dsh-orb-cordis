@@ -9,8 +9,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { AVATAR_PRESETS, avatarPresetPath, isAvatarPresetId } from './avatar-presets.ts'
 import { EMPTY_BALANCE, type BalanceSnapshot } from './balance.ts'
-import { normalizeCatalog, type ModelCatalog } from './catalog.ts'
+import { type ModelCatalog } from './catalog.ts'
 import { EMPTY_HISTORY_STATE, type HistoryPreview, type HistoryState } from './history.ts'
+import { readModelCatalog } from './model-defaults.ts'
 import {
   isAgentModelSelection,
   isHistoryRetentionDays,
@@ -80,10 +81,13 @@ interface RouteContext {
     admit?(request: IncomingMessage): { rejection?: number } | { peer?: unknown }
     isAuthenticated?(request: IncomingMessage): boolean
   }
-  readonly sessionController: {
-    modelCatalog(): unknown
-  }
-  /** Optional service lookup; the desktop host exposes `attachments` this way. */
+  readonly modelController?: {
+    catalog(): unknown
+  } | undefined
+  readonly sessionController?: {
+    modelCatalog?(): unknown
+  } | undefined
+  /** Optional service lookup; the desktop host exposes `attachments` and `modelController` this way. */
   get?(name: string): unknown
 }
 
@@ -875,7 +879,7 @@ async function snapshot(deps: RouteDeps, voice: VoiceSettings = deps.store.voice
 
 async function catalog(deps: RouteDeps): Promise<ModelCatalog> {
   try {
-    return normalizeCatalog(await deps.ctx.sessionController.modelCatalog())
+    return await readModelCatalog(deps.ctx)
   } catch (error) {
     console.error(`dsh-orb: model catalog failed: ${error instanceof Error ? error.message : String(error)}`)
     return { groups: [] }

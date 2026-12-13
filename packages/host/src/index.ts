@@ -72,6 +72,11 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
   // Warm the unpicked-track fallback before anything reads a model, so the settings page
   // shows what a session would use even when the ball never starts.
   void runtime.refreshModelDefaults()
+  // In dsh 0.3+, `modelController` mounts from `dsh-web-app` and may activate after `orb-host`;
+  // re-warm once it registers so the product default is picked up without waiting for ball start.
+  ctx.inject?.(['modelController'], () => {
+    void runtime.refreshModelDefaults()
+  })
   installOrbServices(ctx, store)
   // The official plugin manager mounts after this plugin, so it is read live and an
   // absent one only costs the one-click upgrade: the check and the notice stay.

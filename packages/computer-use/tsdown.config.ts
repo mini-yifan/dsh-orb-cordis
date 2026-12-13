@@ -12,6 +12,7 @@ const external = [
   '@deepseek-ai/dsh-llm',
   '@deepseek-ai/dsh-session',
   '@deepseek-ai/dsh-session-projection',
+  '@deepseek-ai/dsh-session-store',
   '@deepseek-ai/dsh-system-prompt',
   '@deepseek-ai/dsh-tools',
   '@deepseek-ai/dsh-user-approval',

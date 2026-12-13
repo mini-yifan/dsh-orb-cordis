@@ -7,7 +7,7 @@ import { createUserMessage, LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { mountAgentLoopTestDependencies } from './fixtures/dsh-runtime.ts'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { MockAdapter, textResponse, toolCallResponse } from './fixtures/mock-adapter.ts'
@@ -92,11 +92,14 @@ async function harness(adapter: LlmAdapter) {
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(LocalAttachmentStore, { dshHome: home })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const backend = createFakeDesktopBackend()
   applyComputerUse(ctx, backend, resolveComputerUseConfig({ postActionWaitMs: 0 }))
   ctx.llm.registerAdapter(['mock'], adapter)
-  const agent = await ctx.agentLoop.create(SessionId('computer-use-loop'), { provider: 'mock', model: 'mock' })
+  const { agent } = await ctx.agents.create({
+    sessionId: SessionId('computer-use-loop'),
+    agentOptions: { provider: 'mock', model: 'mock' },
+  })
   return { ctx, agent, backend }
 }
 

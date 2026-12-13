@@ -5,11 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId, LlmAdapter, LlmRuntime } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { assembleContextFor, type Agent } from '@deepseek-ai/dsh-agent'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
+import { createTestSession, executeTestTool, mountCoreToolsRuntime, testExecutionMode } from './fixtures/dsh-runtime.ts'
 import { FOCUS_FALLBACK_FOREGROUND, type DesktopForeground, type ScreenInfo } from '../src/backend.ts'
 import { resolveComputerUseConfig } from '../src/config.ts'
 import { createFakeDesktopBackend, FAKE_WINDOW_PNG } from '../src/fake.ts'
@@ -58,7 +57,7 @@ function agentOn(model: string | undefined, provider = 'visual', session?: Sessi
 
 let call = 0
 function execute(ctx: Context, tool: string, args: unknown, model = 'vision-model', session?: Session) {
-  return ctx.tools.execute({
+  return executeTestTool(ctx, {
     signal: SIGNAL,
     callId: ToolCallId(`cu-${++call}`),
     name: tool,
@@ -110,8 +109,7 @@ async function setup(options: {
   homes.push(home)
   const ctx = new Context()
   contexts.push(ctx)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountCoreToolsRuntime(ctx)
   if (options.attachments !== false) {
     await ctx.plugin(LocalAttachmentStore, { dshHome: home })
   }
@@ -170,51 +168,51 @@ describe('computer-use tools', () => {
     expect(body).not.toContain('downscaled')
     expect(body).not.toContain('multiply')
     expect(result.content.some(block => block.type === 'image')).toBe(true)
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode'), name: 'click', arguments: { screen_index: 0, position: [0, 0] },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-input'), name: 'input_text',
       arguments: { screen_index: 0, position: [0, 0], text: 'x' },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-scroll'), name: 'scroll',
       arguments: { screen_index: 0, position: [0, 0], direction: 'down', scroll_level: 1 },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-hotkey'), name: 'hotkey',
       arguments: { keys: ['c'] },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-wait'), name: 'wait', arguments: {},
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-long-wait'), name: 'long_wait', arguments: { wait_seconds: 10 },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-screenshot'), name: 'screenshot', arguments: {},
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-long-press'), name: 'long_press',
       arguments: { screen_index: 0, position: [0, 0] },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-drag'), name: 'drag',
       arguments: {
         start_screen_index: 0, start_position: [0, 0],
         end_screen_index: 0, end_position: [1, 1],
       },
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-browser'), name: 'open_in_browser', arguments: {},
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-finder'), name: 'open_in_finder', arguments: {},
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-list-apps'), name: 'list_apps', arguments: {},
     })).toEqual({ kind: 'exclusive' })
-    expect(ctx.tools.executionMode({
+    expect(testExecutionMode(ctx, {
       signal: SIGNAL, callId: ToolCallId('mode-open-app'), name: 'open_app', arguments: { name: 'Pages' },
     })).toEqual({ kind: 'exclusive' })
     expect(ctx.tools.get('click')?.presentCall?.({
@@ -318,7 +316,7 @@ describe('computer-use tools', () => {
   })
 
   it('presses a hotkey against the window of the session\'s last observation', async () => {
-    const session = Session.create(SessionId('cu-hotkey-window'))
+    const session = createTestSession(SessionId('cu-hotkey-window'))
     const { ctx, backend } = await setup({
       screens: [{
         index: 0,
@@ -481,8 +479,7 @@ describe('computer-use tools', () => {
     homes.push(failingHome)
     const failingCtx = new Context()
     contexts.push(failingCtx)
-    await failingCtx.plugin(SystemPrompt)
-    await failingCtx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(failingCtx)
     await failingCtx.plugin(LocalAttachmentStore, { dshHome: failingHome })
     await failingCtx.plugin(LlmRuntime)
     failingCtx.llm.registerAdapter(['visual'], new CatalogAdapter([
@@ -530,8 +527,7 @@ describe('computer-use tools', () => {
     homes.push(abortHome)
     const abortCtx = new Context()
     contexts.push(abortCtx)
-    await abortCtx.plugin(SystemPrompt)
-    await abortCtx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(abortCtx)
     await abortCtx.plugin(LocalAttachmentStore, { dshHome: abortHome })
     await abortCtx.plugin(LlmRuntime)
     abortCtx.llm.registerAdapter(['visual'], new CatalogAdapter([
@@ -549,8 +545,7 @@ describe('computer-use tools', () => {
     homes.push(stringHome)
     const stringCtx = new Context()
     contexts.push(stringCtx)
-    await stringCtx.plugin(SystemPrompt)
-    await stringCtx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(stringCtx)
     await stringCtx.plugin(LocalAttachmentStore, { dshHome: stringHome })
     await stringCtx.plugin(LlmRuntime)
     stringCtx.llm.registerAdapter(['visual'], new CatalogAdapter([
@@ -750,7 +745,7 @@ describe('computer-use tools', () => {
     const noLlm = await execute(missingLlm.ctx, 'click', { screen_index: 0, position: [0, 0] })
     expect(noLlm.isError).toBe(true)
     expect(text(noLlm)).toContain('could not be resolved')
-    const unresolved = await ctx.tools.execute({
+    const unresolved = await executeTestTool(ctx, {
       signal: SIGNAL,
       callId: ToolCallId('cu-unresolved'),
       name: 'click',
@@ -803,7 +798,7 @@ describe('computer-use tools', () => {
       'When a user message starts with "Desktop selection. Answer in this chat only. Do not call GUI tools or code_agent."',
     )
     expect(POLICY).toContain('Do not call GUI tools, code_agent, or screenshot on that turn')
-    for (const schema of ctx.tools.schemas()) {
+    for (const schema of ctx.tools.getAll()) {
       expect(schema.description, schema.name).not.toContain('Exclusive')
       expect(schema.description, schema.name).not.toContain('do not combine')
     }
@@ -814,8 +809,7 @@ describe('computer-use tools', () => {
     homes.push(home)
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
     await ctx.plugin(LocalAttachmentStore, { dshHome: home })
     const computerUse = Object.assign(
       function computerUse(scope: Context) {
@@ -824,22 +818,21 @@ describe('computer-use tools', () => {
       { inject: ['tools', 'systemPrompt', 'attachments'] },
     )
     const fiber = await ctx.plugin(computerUse)
-    expect(ctx.tools.schemas().map(schema => schema.name).sort()).toEqual([
+    expect(ctx.tools.getAll().map(schema => schema.name).sort()).toEqual([
       'click', 'drag', 'hotkey', 'input_text', 'list_apps', 'long_press', 'long_wait',
       'open_app', 'open_in_browser', 'open_in_finder', 'screenshot', 'scroll', 'wait',
     ])
-    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('code_agent')
+    expect(ctx.tools.getAll().map(schema => schema.name)).not.toContain('code_agent')
     await fiber.dispose()
-    expect(ctx.tools.schemas()).toEqual([])
+    expect(ctx.tools.getAll()).toEqual([])
   })
 
   it('stays pending until attachments exist', async () => {
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
     await ctx.plugin(ComputerUse)
-    expect(ctx.tools.schemas()).toEqual([])
+    expect(ctx.tools.getAll()).toEqual([])
   })
 
   it('apply registers tools that fail at execute on an unsupported platform', async () => {
@@ -847,21 +840,20 @@ describe('computer-use tools', () => {
     contexts.push(host)
     const home = await mkdtemp(join(tmpdir(), 'dsh-cu-host-'))
     homes.push(home)
-    await host.plugin(SystemPrompt)
-    await host.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(host)
     await host.plugin(LocalAttachmentStore, { dshHome: home })
     await host.plugin(LlmRuntime)
     host.llm.registerAdapter(['visual'], new CatalogAdapter([
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
     apply(host, { postActionWaitMs: 0 })
-    expect(host.tools.schemas().map(schema => schema.name).sort()).toEqual([
+    expect(host.tools.getAll().map(schema => schema.name).sort()).toEqual([
       'click', 'drag', 'hotkey', 'input_text', 'list_apps', 'long_press', 'long_wait',
       'open_app', 'open_in_browser', 'open_in_finder', 'screenshot', 'scroll', 'wait',
     ])
-    expect(host.tools.schemas().map(schema => schema.name)).not.toContain('code_agent')
+    expect(host.tools.getAll().map(schema => schema.name)).not.toContain('code_agent')
     if (process.platform === 'darwin' || process.platform === 'win32') return
-    const result = await host.tools.execute({
+    const result = await executeTestTool(host, {
       signal: SIGNAL,
       callId: ToolCallId('host-click'),
       name: 'click',
@@ -974,8 +966,8 @@ describe('screen envelopes', () => {
 describe('computer-use session coordinate modes', () => {
   it('assembles millifraction and pixel POLICY and position copy for two sessions in one process', async () => {
     const { ctx } = await setup()
-    const milli = Session.create(SessionId('cu-milli-assemble'))
-    const pixel = Session.create(SessionId('cu-pixel-assemble'))
+    const milli = createTestSession(SessionId('cu-milli-assemble'))
+    const pixel = createTestSession(SessionId('cu-pixel-assemble'))
     pixel.append('computer-use/coordinate-mode', { mode: 'pixel' })
     const milliAssembly = await ctx.systemPrompt.assemble(assembleContextFor(promptAgent(milli)))
     const pixelAssembly = await ctx.systemPrompt.assemble(assembleContextFor(promptAgent(pixel)))
@@ -985,9 +977,22 @@ describe('computer-use session coordinate modes', () => {
     expect(policyFor('pixel')).toContain('pixel columns and rows')
     expect(policyFor('pixel')).toContain('Do not send 0–1000 fractions')
     expect(policyFor('pixel')).not.toContain('center x is 500')
+
+    // DSH 0.2+ exposes tool declarations through ToolRuntime's toolProvider (`registerModeTool`),
+    // so standing pixel mode sets pixel parameter copy when Computer Use mounts.
+    const pixelHome = await mkdtemp(join(tmpdir(), 'dsh-cu-pixel-schema-'))
+    homes.push(pixelHome)
+    const pixelCtx = new Context()
+    contexts.push(pixelCtx)
+    pixelCtx.provide('orbCoordinateMode', { currentMode: () => 'pixel' as const })
+    await mountCoreToolsRuntime(pixelCtx)
+    await pixelCtx.plugin(LocalAttachmentStore, { dshHome: pixelHome })
+    applyComputerUse(pixelCtx, createFakeDesktopBackend(), resolveComputerUseConfig({ postActionWaitMs: 0 }))
+    const pixelSchemaAssembly = await pixelCtx.systemPrompt.assemble(assembleContextFor(promptAgent(pixel)))
+
     const milliClick = milliAssembly.tools.find(tool => tool.name === 'click')
-    const pixelClick = pixelAssembly.tools.find(tool => tool.name === 'click')
-    const pixelDrag = pixelAssembly.tools.find(tool => tool.name === 'drag')
+    const pixelClick = pixelSchemaAssembly.tools.find(tool => tool.name === 'click')
+    const pixelDrag = pixelSchemaAssembly.tools.find(tool => tool.name === 'drag')
     expect(JSON.stringify(milliClick)).toContain('0–1000 fraction of that screenshot, not pixels')
     expect(milliClick?.description).not.toContain('Exclusive')
     expect(milliClick?.description).not.toContain('do not combine')
@@ -1005,7 +1010,7 @@ describe('computer-use session coordinate modes', () => {
     const { ctx, backend } = await setup({
       screens: [{ index: 0, bounds: { x: 10, y: 20, width: 400, height: 200 }, scale: 1, windowId: 3 }],
     })
-    const session = Session.create(SessionId('cu-pixel-click'))
+    const session = createTestSession(SessionId('cu-pixel-click'))
     session.append('computer-use/coordinate-mode', { mode: 'pixel' })
     const missing = await execute(ctx, 'click', { screen_index: 0, position: [0, 0] }, 'vision-model', session)
     expect(missing.isError).toBe(true)
@@ -1049,7 +1054,7 @@ describe('cross-session screen lock', () => {
   }
 
   function executeAs(ctx: Context, agent: object, tool: string, args: unknown) {
-    return ctx.tools.execute({
+    return executeTestTool(ctx, {
       signal: SIGNAL,
       callId: ToolCallId(`cu-lock-${++call}`),
       name: tool,
@@ -1103,7 +1108,7 @@ describe('cross-session screen lock', () => {
     ;(backend as { listScreens: typeof backend.listScreens }).listScreens = async () => [
       { index: 0, bounds: currentBounds, scale: 2, windowId: 11, appName: 'Pages' },
     ]
-    const session = Session.create(SessionId('cu-viewport-guard'))
+    const session = createTestSession(SessionId('cu-viewport-guard'))
     session.append('computer-use/coordinate-mode', { mode: 'pixel' })
     const { rememberObservation } = await import('../src/coordinate-mode.ts')
     rememberObservation(session, [{
@@ -1124,7 +1129,7 @@ describe('cross-session screen lock', () => {
 
   it('survives system-prompt/assemble without tools array on DSH 0.2.x in pixel mode', async () => {
     const { ctx } = await setup()
-    const session = Session.create(SessionId('cu-dsh-02-assemble'))
+    const session = createTestSession(SessionId('cu-dsh-02-assemble'))
     session.append('computer-use/coordinate-mode', { mode: 'pixel' })
     const agent = promptAgent(session)
     const input = { sections: [], contexts: [], variables: {} }

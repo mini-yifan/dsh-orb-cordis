@@ -17,8 +17,31 @@ import { DEFAULT_MODEL, sameSelection, type AgentModelSelection } from './prefer
 
 /** Host services the fallback is read from. */
 export interface ModelDefaultSource {
-  readonly sessionController: { modelCatalog(): unknown }
+  /** Model catalog controller introduced in dsh 0.3 (`@deepseek-ai/dsh-api-settings-controller`). */
+  readonly modelController?: { catalog(): unknown } | undefined
+  /** Legacy host service that exposed `modelCatalog()` in dsh 0.1/0.2. */
+  readonly sessionController?: { modelCatalog?(): unknown } | undefined
   readonly agentDefaultModel?: { currentSelection(): AgentModelSelection } | undefined
+  /** Optional Cordis lookup used when `modelController` mounts after `orb-host`. */
+  get?(name: string): unknown
+}
+
+/**
+ * Read the advertised model catalog from `modelController` (dsh 0.3+) or legacy
+ * `sessionController.modelCatalog()` (dsh 0.1/0.2), returning an empty catalog when neither
+ * controller is ready yet.
+ */
+export async function readModelCatalog(source: ModelDefaultSource): Promise<ModelCatalog> {
+  const controller = source.modelController
+    ?? (source.get?.('modelController') as { catalog?(): unknown } | undefined)
+  if (typeof controller?.catalog === 'function') {
+    return normalizeCatalog(await controller.catalog())
+  }
+  const legacy = source.sessionController?.modelCatalog
+  if (typeof legacy === 'function') {
+    return normalizeCatalog(await legacy.call(source.sessionController))
+  }
+  return { groups: [] }
 }
 
 /** The store half this module writes: the memory-only fallback for the unpicked tracks. */
@@ -85,7 +108,7 @@ export async function refreshModelFallback(
   source: ModelDefaultSource,
   store: ModelFallbackStore,
 ): Promise<ModelFallbackResult> {
-  const catalog = normalizeCatalog(await source.sessionController.modelCatalog())
+  const catalog = await readModelCatalog(source)
   const changed = store.applyModelFallback(fallbackSelection(catalog.groups, readProductDefault(source)))
   return { catalog, changed }
 }

@@ -413,17 +413,29 @@ ${mergeApprovedBuilds.toString()}
 
 function pnpm() {
   const support = join(dirname(process.execPath), 'resources', 'runtime')
-  const bundled = join(support, 'pnpm', 'bin', 'pnpm.mjs')
-  if (existsSync(bundled)) {
+  // dsh 0.3+ nests Electron's bundled pnpm under 'primary-runtime/dependencies/'; keep the flat
+  // 0.1/0.2 layout as a fallback for older hosts.
+  const candidates = [
+    {
+      script: join(support, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'),
+      binDir: join(support, 'primary-runtime', 'dependencies', 'node', 'bin'),
+    },
+    {
+      script: join(support, 'pnpm', 'bin', 'pnpm.mjs'),
+      binDir: join(support, 'bin'),
+    },
+  ]
+  for (const candidate of candidates) {
+    if (!existsSync(candidate.script)) continue
     return {
       command: process.execPath,
-      args: ['--expose-internals', bundled],
+      args: ['--expose-internals', candidate.script],
       shell: false,
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
         DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
-        PATH: join(support, 'bin') + delimiter + (process.env.PATH ?? ''),
+        PATH: candidate.binDir + delimiter + (process.env.PATH ?? ''),
       },
     }
   }

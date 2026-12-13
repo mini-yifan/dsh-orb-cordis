@@ -294,12 +294,12 @@ export function applyComputerUse(
   })
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
     const nextAssembly = await next()
-    // DSH 0.2.x removed `tools` from `PromptPresentation`; guard so pixel mode never
-    // calls `.map` on `undefined` when running on 0.2.x hosts.
-    if (!Array.isArray(nextAssembly.tools)) return nextAssembly
+    // DSH 0.2+ removed `tools` from `PromptPresentation`; keep the rewrite guarded for older 0.1.7 hosts.
+    const legacy = nextAssembly as typeof nextAssembly & { tools?: unknown }
+    if (!Array.isArray(legacy.tools)) return nextAssembly
     const mode = coordinateModeOf(context.agent?.session)
     if (mode === 'millifraction') return nextAssembly
-    return { ...nextAssembly, tools: toolsForCoordinateMode(nextAssembly.tools, mode) }
+    return { ...nextAssembly, tools: toolsForCoordinateMode(legacy.tools, mode) }
   })
   ctx.on('session/event', (_session, event) => {
     if (event.type !== 'turn/end') return

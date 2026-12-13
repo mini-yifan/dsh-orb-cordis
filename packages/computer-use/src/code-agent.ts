@@ -113,7 +113,7 @@ const STOP_DESCRIPTION = 'Stop a background Code agent this Computer Use agent s
 
 interface HeaderFacts {
   readonly id: SessionId
-  readonly origin?: 'subagent'
+  readonly origin?: string | undefined
   readonly agentPreset?: string
   readonly cwd?: string
   readonly parentSession?: SessionId
@@ -242,7 +242,9 @@ function ownedBySubagent(
   if (agents === undefined) return false
   const live = agents.get(header.id)
   const parent = agents.get(parentId)
-  return live !== undefined && parent !== undefined && agents.isOwnedBy(live.id, parent)
+  // `AgentRegistry.isOwnedBy` existed in DSH 0.1/0.2; DSH 0.3+ tracks ownership via `header.origin === 'subagent'`.
+  const registry = agents as { isOwnedBy?(agentId: SessionId, owner: unknown): boolean }
+  return live !== undefined && parent !== undefined && registry.isOwnedBy?.(live.id, parent) === true
 }
 
 function callerDelegations(

@@ -3,9 +3,10 @@
  * @module @deepseek-ai/dsh-experimental-tool-computer-use/src/coordinate-mode
  */
 
+import { createRequire } from 'node:module'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { KNOWN_SESSION_EVENT_TYPES, Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { KNOWN_SESSION_EVENT_TYPES, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
@@ -71,12 +72,10 @@ declare module '@deepseek-ai/dsh-session/types' {
     /** V3→V4 migration alias of the same record (unknown ignorable events are namespaced `plugin:`). */
     'plugin:computer-use/coordinate-mode': { mode: CoordinateMode }
   }
-}
 
-declare module '@deepseek-ai/dsh-session-projection/types' {
-  interface SessionProjectionStateMap {
-    /** Folded Computer Use click encoding. */
-    computerUseCoordinateMode: { mode: CoordinateMode }
+  interface PluginRecordMap {
+    /** Ignorable plugin record written on DSH 0.3+ via `@deepseek-ai/dsh-session-store`. */
+    'plugin:computer-use/coordinate-mode': { mode: CoordinateMode }
   }
 }
 
@@ -437,19 +436,35 @@ function hasEndSeed(session: Session): boolean {
   return session.snapshotEvents().some(event => event.type === 'session/end-seed')
 }
 
-/** How this harness can carry the create-time record. */
-type StampCapability = 'catalog' | 'ignorable' | 'none'
+interface SessionStoreModuleLike {
+  readonly appendPluginRecord?: (
+    session: Session,
+    type: 'plugin:computer-use/coordinate-mode',
+    data: { mode: CoordinateMode },
+  ) => unknown
+  readonly Session?: abstract new (...args: never[]) => object
+}
+
+let cachedSessionStore: SessionStoreModuleLike | null | undefined
+let cachedLegacyIgnorable: boolean | undefined
+
+function loadSessionStore(): SessionStoreModuleLike | null {
+  if (cachedSessionStore !== undefined) return cachedSessionStore
+  try {
+    const req = createRequire(import.meta.url)
+    cachedSessionStore = req('@deepseek-ai/dsh-session-store') as SessionStoreModuleLike
+  } catch {
+    cachedSessionStore = null
+  }
+  return cachedSessionStore
+}
 
 /**
- * Append the record. `ignorable` rides the append options on harnesses that
- * accept the envelope marker; the cast keeps the call compilable against
- * 0.1.7-rc.2, whose `append` types only expose surface options.
- * @param session - session receiving the record.
- * @param mode - encoding to persist.
- * @param ignorable - write the envelope's `ignorable: true` marker.
- * @returns the appended event envelope.
+ * Append the record via the legacy 0.1/0.2 `session.append` signature.
+ * On 0.2.x harnesses, `ignorable: true` rides the third options argument;
+ * on 0.3.0+ harnesses, `appendPluginRecord` from `dsh-session-store` owns ignorable writes.
  */
-function appendCoordinateMode(
+function appendLegacyCoordinateMode(
   session: Session,
   mode: CoordinateMode,
   ignorable: boolean,
@@ -464,32 +479,34 @@ function appendCoordinateMode(
   return append.call(session, 'computer-use/coordinate-mode', { mode }, { ignorable: true })
 }
 
-/**
- * Which write strategy this harness supports:
- * `catalog` — the host registers the type (fork harness), plain append;
- * `ignorable` — `append` accepts the envelope marker, so official readers skip
- * the record instead of refusing the log; `none` — neither, so writing the
- * event would make the log unreadable and the mode stays in process memory.
- * Probes with a throwaway in-memory session, whose append reports the marker.
- * @returns the resolved capability.
- */
-function resolveStampCapability(): StampCapability {
-  if (KNOWN_SESSION_EVENT_TYPES.has('computer-use/coordinate-mode')) return 'catalog'
+function legacyIgnorableSupported(): boolean {
+  if (cachedLegacyIgnorable !== undefined) return cachedLegacyIgnorable
   try {
-    const probe = Session.create(SessionId('dsh-orb-coordinate-mode-probe'))
-    return appendCoordinateMode(probe, 'millifraction', true).ignorable === true ? 'ignorable' : 'none'
+    const req = createRequire(import.meta.url)
+    const mod = req('@deepseek-ai/dsh-session') as {
+      readonly Session?: { create?(id: unknown): Session }
+      readonly SessionId?: (value: string) => unknown
+    }
+    if (typeof mod.Session?.create !== 'function' || typeof mod.SessionId !== 'function') {
+      cachedLegacyIgnorable = false
+      return false
+    }
+    const probe = mod.Session.create(mod.SessionId('dsh-orb-coordinate-mode-probe'))
+    cachedLegacyIgnorable = appendLegacyCoordinateMode(probe, 'millifraction', true).ignorable === true
   } catch {
-    return 'none'
+    cachedLegacyIgnorable = false
   }
+  return cachedLegacyIgnorable
 }
 
 /**
  * Stamp a blank overlay create with the Desktop default encoding, degrading by
  * host capability so the record never makes the log unreadable:
- * catalog/ignorable harnesses get the logged event; a harness with neither —
- * official 0.1.7 refuses unknown required events — only keeps the encoding in
- * process memory. History adopt / resume (an `session/end-seed` is already in
- * the log) and a log that already has the record are left unchanged.
+ * - catalog harnesses write `'computer-use/coordinate-mode'`;
+ * - DSH 0.3+ (`@deepseek-ai/dsh-session-store`) writes `'plugin:computer-use/coordinate-mode'` via `appendPluginRecord` (`ignorable: true`);
+ * - DSH 0.2.x writes `'computer-use/coordinate-mode'` with `{ ignorable: true }` when supported;
+ * - hosts with none of these keep the encoding in process memory.
+ * History adopt / resume (`session/end-seed` in the log) and logs that already carry the record are left unchanged.
  * Headless/Web omit `orbCoordinateMode` and do not record anything.
  * @param ctx - plugin context; optional `orbCoordinateMode` is Desktop-only.
  * @param session - newly created Computer Use session.
@@ -500,12 +517,20 @@ export function stampCoordinateMode(ctx: Context, session: Session): void {
   if (service === undefined) return
   const mode = service.currentMode()
   sessionModeCache.set(session, mode)
-  const capability = resolveStampCapability()
-  if (capability === 'catalog') {
-    appendCoordinateMode(session, mode, false)
+  if (KNOWN_SESSION_EVENT_TYPES.has('computer-use/coordinate-mode')) {
+    appendLegacyCoordinateMode(session, mode, false)
     return
   }
-  if (capability === 'ignorable') appendCoordinateMode(session, mode, true)
+  const store = loadSessionStore()
+  if (typeof store?.appendPluginRecord === 'function') {
+    if (typeof store.Session !== 'function' || session instanceof store.Session) {
+      store.appendPluginRecord(session, 'plugin:computer-use/coordinate-mode', { mode })
+      return
+    }
+  }
+  if (legacyIgnorableSupported()) {
+    appendLegacyCoordinateMode(session, mode, true)
+  }
 }
 
 /**

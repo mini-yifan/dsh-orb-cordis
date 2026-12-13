@@ -9,8 +9,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { mountCoreToolsRuntime } from './fixtures/dsh-runtime.ts'
 import { resolveComputerUseConfig } from '../src/config.ts'
 import { createFakeDesktopBackend } from '../src/fake.ts'
 import { applyComputerUse } from '../src/plugin.ts'
@@ -53,12 +52,11 @@ describe('computer-use preset-root locator', () => {
     expect(existsSync(PRESET_ROOT)).toBe(true)
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
     apply(ctx)
     expect(ctx.get('computerUsePresetRoot')).toBe(PRESET_ROOT)
     expect(ctx.computerUsePresetRoot).toBe(PRESET_ROOT)
-    expect(ctx.tools.schemas().map(schema => schema.name)).toEqual([])
+    expect(ctx.tools.getAll().map(schema => schema.name)).toEqual([])
   })
 })
 
@@ -131,16 +129,15 @@ describe('computer-use scoped registration', () => {
     homes.push(home)
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountCoreToolsRuntime(ctx)
     await ctx.plugin(LocalAttachmentStore, { dshHome: home })
     const { scope, key } = await mintAgentScope(ctx, 'computer-use-scope')
     applyComputerUse(scope.ctx, createFakeDesktopBackend(), resolveComputerUseConfig({
       postActionWaitMs: 0,
     }))
-    expect(ctx.tools.schemas().map(schema => schema.name).some(tool => GUI_TOOLS.includes(tool)))
+    expect(ctx.tools.getAll().map(schema => schema.name).some(tool => GUI_TOOLS.includes(tool)))
       .toBe(false)
-    expect(ctx.tools.schemas(key).map(schema => schema.name).sort()).toEqual(GUI_TOOLS)
-    expect(ctx.tools.schemas(key).map(schema => schema.name)).not.toContain('code_agent')
+    expect(ctx.tools.getAll(key).map(schema => schema.name).sort()).toEqual(GUI_TOOLS)
+    expect(ctx.tools.getAll(key).map(schema => schema.name)).not.toContain('code_agent')
   })
 })

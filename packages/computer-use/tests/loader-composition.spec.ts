@@ -8,14 +8,16 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import { ToolCallId, LlmAdapter, LlmRuntime } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
-import { unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestSession, executeTestTool, unsupportedInbox } from './fixtures/dsh-runtime.ts'
 import * as ComputerUse from '../src/index.ts'
 import * as fakeComputerUse from './fixtures/fake-computer-use.ts'
 import * as PresetRoot from '../src/preset-root.ts'
@@ -54,7 +56,7 @@ afterEach(async () => {
 function agent(ctx: Context): Agent {
   const scope = ctx.plugin(() => {})
   const id = SessionId('computer-use-loader-agent')
-  const session = Session.create(id)
+  const session = createTestSession(id, undefined, ctx)
   const value: Agent = {
     id,
     options: { provider: 'visual', model: 'vision-model' },
@@ -87,10 +89,12 @@ describe('computer-use real Loader composition', () => {
     await ctx.plugin(Loader)
     ctx.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
+      ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
+      ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
       ['@deepseek-ai/dsh-agent', AgentRegistry],
       ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
       ['@deepseek-ai/dsh-tools', ToolRuntime],
-      ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
+      ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
       ['@deepseek-ai/dsh-llm', LlmRuntime],
       ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
       ['./fake-computer-use.ts', fakeComputerUse],
@@ -108,12 +112,12 @@ describe('computer-use real Loader composition', () => {
       { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
     ]))
 
-    expect(ctx.tools.schemas().map(schema => schema.name).sort()).toEqual([
+    expect(ctx.tools.getAll().map(schema => schema.name).sort()).toEqual([
       'click', 'drag', 'hotkey', 'input_text', 'list_apps', 'long_press', 'long_wait',
       'open_app', 'open_in_browser', 'open_in_finder', 'screenshot', 'scroll', 'wait',
     ])
     const owner = agent(ctx)
-    const result = await ctx.tools.execute({
+    const result = await executeTestTool(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId('loader-click'),
       name: 'click',

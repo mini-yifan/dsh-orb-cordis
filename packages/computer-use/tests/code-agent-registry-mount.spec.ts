@@ -1,10 +1,14 @@
 import { Context } from '@deepseek-ai/cordis'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BALL_PRESET, screenOwnerState, setScreenOwner } from '../src/screen-owner.ts'
 import * as Registry from '../src/code-agent-registry.ts'
+import { executeTestTool, mountCoreToolsRuntime } from './fixtures/dsh-runtime.ts'
 
 /**
  * Mounting the registry row the way `cordis.patch.yml` does.
@@ -36,8 +40,7 @@ function trivial(name: string) {
 async function appContext(): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountCoreToolsRuntime(ctx)
   return ctx
 }
 
@@ -58,8 +61,11 @@ describe('registry row mounting', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await ctx.plugin(Registry)
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     expect(ctx.get(Registry.CODE_AGENT_REGISTRY)).toBe(Registry.sharedCodeAgentRegistry())
   })
 
@@ -78,7 +84,7 @@ describe('registry row mounting', () => {
     const ctx = await appContext()
     await ctx.plugin(Registry)
     ctx.tools.register(trivial('click'))
-    const call = (sessionId: string, agentPreset: string) => ctx.tools.execute({
+    const call = (sessionId: string, agentPreset: string) => executeTestTool(ctx, {
       signal: new AbortController().signal,
       callId: `mount-${sessionId}-${agentPreset}` as never,
       name: 'click',
