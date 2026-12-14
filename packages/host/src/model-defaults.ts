@@ -27,13 +27,28 @@ export interface ModelDefaultSource {
 }
 
 /**
+ * Resolve `modelController` without triggering Cordis's `without inject` getter error on
+ * live Context proxies, while still supporting plain mock objects without `get()`.
+ */
+function resolveModelController(source: ModelDefaultSource): { catalog?(): unknown } | undefined {
+  if (typeof source.get === 'function') {
+    const live = source.get('modelController') as { catalog?(): unknown } | undefined
+    if (live !== undefined) return live
+  }
+  try {
+    return source.modelController
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Read the advertised model catalog from `modelController` (dsh 0.3+) or legacy
  * `sessionController.modelCatalog()` (dsh 0.1/0.2), returning an empty catalog when neither
  * controller is ready yet.
  */
 export async function readModelCatalog(source: ModelDefaultSource): Promise<ModelCatalog> {
-  const controller = source.modelController
-    ?? (source.get?.('modelController') as { catalog?(): unknown } | undefined)
+  const controller = resolveModelController(source)
   if (typeof controller?.catalog === 'function') {
     return normalizeCatalog(await controller.catalog())
   }

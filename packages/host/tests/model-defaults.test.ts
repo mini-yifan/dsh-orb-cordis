@@ -124,5 +124,28 @@ describe('model defaults', () => {
     // Neither controller has a catalog yet: degrades cleanly to an empty catalog instead of throwing.
     const empty = await refreshModelFallback({ sessionController: {} }, store)
     assert.deepEqual(empty.catalog, { groups: [] })
+
+    // Cordis Context proxy behavior: reading `.modelController` directly without `inject` throws,
+    // so `readModelCatalog` must consult `get('modelController')` first and fall back safely.
+    const cordisLikeWithController: Record<string, unknown> = {
+      sessionController: {},
+      get: (name: string) => name === 'modelController' ? { catalog: () => ({ groups: [official, account] }) } : undefined,
+      agentDefaultModel: { currentSelection: () => flash },
+    }
+    Object.defineProperty(cordisLikeWithController, 'modelController', {
+      get() { throw new Error('cannot get property "modelController" without inject') },
+    })
+    const viaCordis = await refreshModelFallback(cordisLikeWithController as never, store)
+    assert.deepEqual(viaCordis.catalog.groups.map((group) => group.id), ['deepseek-official', 'deepseek-account'])
+
+    const cordisLikePending: Record<string, unknown> = {
+      sessionController: { modelCatalog: () => ({ groups: [official] }) },
+      get: () => undefined,
+    }
+    Object.defineProperty(cordisLikePending, 'modelController', {
+      get() { throw new Error('cannot get property "modelController" without inject') },
+    })
+    const viaLegacyFallback = await refreshModelFallback(cordisLikePending as never, store)
+    assert.deepEqual(viaLegacyFallback.catalog.groups.map((group) => group.id), ['deepseek-official'])
   })
 })

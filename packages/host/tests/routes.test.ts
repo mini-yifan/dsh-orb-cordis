@@ -214,25 +214,30 @@ describe('settings routes', () => {
     await handler(request('GET', '/.dsh-orb/models', undefined, { 'x-dsh-user': 'ok' }), models)
     assert.equal(JSON.parse(models.body.toString('utf8')).groups[0].models[0].id, 'deepseek-flash')
 
-    // DSH 0.3+: verify `/models` works when `sessionController.modelCatalog` is absent and `modelController` provides `catalog()`.
+    // DSH 0.3+: verify `/models` works when `sessionController.modelCatalog` is absent and `modelController` provides `catalog()`,
+    // even when reading `ctx.modelController` directly throws like a Cordis Context proxy without `inject`.
     let v3Handler: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | undefined
-    const v3Dispose = registerOrbRoutes({
-      ctx: {
-        webServer: {
-          register(route) {
-            v3Handler = route.handler
-            return () => { v3Handler = undefined }
-          },
-        },
-        connection: { admit: () => ({ peer: { id: 'local' } }) },
-        sessionController: {},
-        get(name: string) {
-          if (name !== 'modelController') return undefined
-          return {
-            catalog: () => ({ groups: [{ id: 'deepseek-account', name: 'Account', models: [{ id: 'deepseek-pro', name: 'Pro' }] }] }),
-          }
+    const v3Ctx = {
+      webServer: {
+        register(route: { handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> }) {
+          v3Handler = route.handler
+          return () => { v3Handler = undefined }
         },
       },
+      connection: { admit: () => ({ peer: { id: 'local' } }) },
+      sessionController: {},
+      get(name: string) {
+        if (name !== 'modelController') return undefined
+        return {
+          catalog: () => ({ groups: [{ id: 'deepseek-account', name: 'Account', models: [{ id: 'deepseek-pro', name: 'Pro' }] }] }),
+        }
+      },
+    }
+    Object.defineProperty(v3Ctx, 'modelController', {
+      get() { throw new Error('cannot get property "modelController" without inject') },
+    })
+    const v3Dispose = registerOrbRoutes({
+      ctx: v3Ctx as never,
       store,
       tcc: new TccMonitor(),
       control,

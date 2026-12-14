@@ -73,9 +73,9 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
   // shows what a session would use even when the ball never starts.
   void runtime.refreshModelDefaults()
   // In dsh 0.3+, `modelController` mounts from `dsh-web-app` and may activate after `orb-host`;
-  // re-warm once it registers so the product default is picked up without waiting for ball start.
+  // re-warm defaults and push the catalog to any connected ball helper once it registers.
   ctx.inject?.(['modelController'], () => {
-    void runtime.refreshModelDefaults()
+    void runtime.publishChrome()
   })
   installOrbServices(ctx, store)
   // The official plugin manager mounts after this plugin, so it is read live and an
@@ -101,6 +101,9 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
     const detachAppearance = watchAppearance(ctx, (appearance) => { runtime.setAppearance(appearance) })
     const detachUpdates = updater.start()
     const detachHistory = runtime.startHistory()
+    const detachAdapters = watchModelAdapters(ctx, () => {
+      void runtime.publishChrome()
+    })
     const start = process.platform !== 'linux' && config.autoStart !== false && store.ballEnabled()
     let cancelled = false
     if (installing) {
@@ -137,6 +140,7 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
       detachAppearance()
       detachUpdates()
       detachHistory()
+      detachAdapters()
       runtime.halt()
     }
   })
@@ -183,4 +187,16 @@ function logWebPort(ctx: OrbContext): void {
     }
   }
   console.error(`dsh-orb: host web port ${port}`)
+}
+
+/** Refresh the ball menu catalog whenever provider adapters are added, replaced, or removed. */
+function watchModelAdapters(ctx: OrbContext, refresh: () => void): () => void {
+  try {
+    const dispose = ctx.on('llm/adapters-updated', () => {
+      refresh()
+    })
+    return typeof dispose === 'function' ? dispose : () => {}
+  } catch {
+    return () => {}
+  }
 }
