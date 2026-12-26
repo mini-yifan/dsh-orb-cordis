@@ -98,6 +98,7 @@ let chrome: ChromeState = {
   catalog: { groups: [] },
   update: null,
 }
+let incognitoEnabled = false
 let avatarToken = 0
 /** The avatar src the page is showing, reused by the lasso follower's avatar skin. */
 let lastAvatarSrc = ''
@@ -1005,11 +1006,59 @@ function selectionOr(value: MenuSelection | undefined, fallback: MenuSelection):
   return value
 }
 
+async function refreshIncognitoState(timeoutMs = 150): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const res = await Promise.race([
+      meshRequest({ method: 'GET', path: '/memory/status' }),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), timeoutMs)
+      }),
+    ])
+    const value = (res?.ok && typeof res.body === 'object' && res.body !== null)
+      ? (res.body as { prefs?: { incognito?: unknown } }).prefs?.incognito
+      : undefined
+    if (typeof value === 'boolean') incognitoEnabled = value
+  } catch {
+    // Keep the last known flag when the mesh bridge is unavailable.
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+  return incognitoEnabled
+}
+
+async function setIncognitoMode(enabled: boolean): Promise<void> {
+  incognitoEnabled = enabled
+  const zh = menuZh()
+  const res = await meshRequest({ method: 'POST', path: '/memory/incognito', body: { enabled } }).catch(() => undefined)
+  if (res?.ok) {
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(
+        'orb:status',
+        zh
+          ? (enabled ? '已开启无痕模式：本次对话不写入超级记忆' : '已关闭无痕模式')
+          : (enabled ? 'Incognito mode on: this chat will not save to Super Memory' : 'Incognito mode off'),
+      )
+    }
+    return
+  }
+  incognitoEnabled = !enabled
+  if (win && !win.isDestroyed()) {
+    win.webContents.send(
+      'orb:status',
+      zh ? '切换无痕模式失败（互联服务未就绪）' : 'Failed to toggle incognito mode',
+    )
+  }
+}
+
 async function showMenu(window: BrowserWindow): Promise<void> {
-  const template = contextMenuTemplate(chrome, menuZh(), {
+  await refreshIncognitoState()
+  const template = contextMenuTemplate({ ...chrome, incognitoEnabled }, menuZh(), {
     openMain: () => { write({ type: 'open-main' }) },
     openSettings: () => { write({ type: 'open-settings' }) },
     openMesh: () => { write({ type: 'mesh-open' }) },
+    openMemory: () => { openMeshWindow({ view: 'memory' }) },
+    setIncognito: (enabled) => { void setIncognitoMode(enabled) },
     setOverlay: (selection) => { write({ type: 'set-overlay', selection }) },
     setBackground: (selection) => { write({ type: 'set-background', selection }) },
     setSelection: (enabled) => { write({ type: 'set-selection', enabled }) },

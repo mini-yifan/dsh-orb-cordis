@@ -111,7 +111,7 @@ describe('ball menu', () => {
     }), [{ label: '没有可用的模型。', enabled: false }])
   })
 
-  it('lists open, settings, both models, the selection switch, the lasso ball, coordinates, update, and disable', () => {
+  it('lists open, settings, interconnect, memory, incognito, both models, the selection switch, the lasso ball, coordinates, update, and disable', () => {
     const actions: string[] = []
     const template = contextMenuTemplate({
       catalog,
@@ -120,12 +120,15 @@ describe('ball menu', () => {
       selectionEnabled: true,
       lassoEnabled: true,
       millifractionEnabled: false,
+      incognitoEnabled: true,
       openMain: true,
       update: '0.2.0',
     }, true, {
       openMain: () => { actions.push('open') },
       openSettings: () => { actions.push('settings') },
       openMesh: () => { actions.push('mesh') },
+      openMemory: () => { actions.push('memory') },
+      setIncognito: (enabled) => { actions.push(`incognito:${enabled}`) },
       setOverlay: () => { actions.push('overlay') },
       setBackground: () => { actions.push('background') },
       setSelection: (enabled) => { actions.push(`selection:${enabled}`) },
@@ -138,6 +141,8 @@ describe('ball menu', () => {
       '打开主窗口',
       '打开悬浮球设置',
       '打开互联',
+      '跨端超级记忆',
+      '无痕模式（不写入记忆）',
       '悬浮球 Agent 模型',
       '后台 Agent 模型',
       '划词工具栏',
@@ -147,25 +152,30 @@ describe('ball menu', () => {
       'separator',
       '停用悬浮球',
     ])
-    const selection = template[5]
+    const incognito = template[4]
+    assert.equal(incognito?.type, 'checkbox')
+    assert.equal(incognito?.checked, true, 'the checkbox mirrors the incognito state')
+    const selection = template[7]
     assert.equal(selection?.type, 'checkbox')
     assert.equal(selection?.checked, true, 'the checkbox mirrors the stored switch')
     assert.equal(template[0]?.enabled, true)
     template[0]?.click?.({ checked: false })
     template[1]?.click?.({ checked: false })
     template[2]?.click?.({ checked: false })
+    template[3]?.click?.({ checked: false })
+    incognito?.click?.({ checked: false })
     selection?.click?.({ checked: false })
-    assert.equal(template[6]?.label, '小卫星球')
-    assert.equal(template[6]?.type, 'checkbox')
-    assert.equal(template[6]?.checked, true, 'the lasso ball checkbox mirrors the stored switch')
-    template[6]?.click?.({ checked: false })
-    template[7]?.click?.({ checked: true })
+    assert.equal(template[8]?.label, '小卫星球')
+    assert.equal(template[8]?.type, 'checkbox')
+    assert.equal(template[8]?.checked, true, 'the lasso ball checkbox mirrors the stored switch')
     template[8]?.click?.({ checked: false })
+    template[9]?.click?.({ checked: true })
     template[10]?.click?.({ checked: false })
-    const background = template[4]?.submenu?.find((item) => item.label === '✓ Flash')
+    template[12]?.click?.({ checked: false })
+    const background = template[6]?.submenu?.find((item) => item.label === '✓ Flash')
     assert.equal(background?.submenu?.find((item) => item.label === 'Max')?.checked, true)
     background?.submenu?.[0]?.click?.({ checked: true })
-    assert.deepEqual(actions, ['open', 'settings', 'mesh', 'selection:false', 'lasso:false', 'fraction:true', 'update', 'disable', 'background'])
+    assert.deepEqual(actions, ['open', 'settings', 'mesh', 'memory', 'incognito:false', 'selection:false', 'lasso:false', 'fraction:true', 'update', 'disable', 'background'])
     const english = contextMenuTemplate({
       catalog: { groups: [] },
       overlay: { provider: 'deepseek-official', model: 'plain' },
@@ -173,12 +183,15 @@ describe('ball menu', () => {
       selectionEnabled: false,
       lassoEnabled: true,
       millifractionEnabled: false,
+      incognitoEnabled: false,
       openMain: false,
       update: null,
     }, false, {
       openMain() {},
       openSettings() {},
       openMesh() {},
+      openMemory() {},
+      setIncognito() {},
       setOverlay() {},
       setBackground() {},
       setSelection() {},
@@ -195,6 +208,11 @@ describe('ball menu', () => {
     // The interconnect window is independent of the main window.
     assert.equal(english[2]?.label, 'Open interconnect')
     assert.notEqual(english[2]?.enabled, false)
+    assert.equal(english[3]?.label, 'Super Memory')
+    assert.notEqual(english[3]?.enabled, false)
+    assert.equal(english[4]?.label, 'Incognito mode (no memory)')
+    assert.equal(english[4]?.type, 'checkbox')
+    assert.equal(english[4]?.checked, false)
     assert.equal(english.find((item) => item.label === 'Selection toolbar')?.checked, false)
     assert.equal(english.find((item) => item.label === 'Lasso ball')?.checked, true)
     assert.equal(english.find((item) => item.label === 'Lasso ball')?.type, 'checkbox')

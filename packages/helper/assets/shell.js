@@ -3212,26 +3212,13 @@ function main() {
 }
 
 function initOrbSuperMemory(bridge) {
-  const incogBtn = document.querySelector('#orb-incognito')
-  const memBtn = document.querySelector('#orb-memory-open')
-  const memDrawer = document.querySelector('#orb-memory-drawer')
-  const memClose = document.querySelector('#orb-memory-close')
-  const memSearch = document.querySelector('#orb-memory-search')
-  const memList = document.querySelector('#orb-memory-list')
   const backupBar = document.querySelector('#orb-backup-bar')
-  let incogOn = false
 
-  async function refreshOrbMemoryStatus() {
-    if (typeof bridge.meshMemoryRequest !== 'function') return
+  async function refreshOrbBackupStatus() {
+    if (typeof bridge.meshMemoryRequest !== 'function' || !backupBar) return
     try {
-      const res = await bridge.meshMemoryRequest('GET', '/memory/status')
-      if (res?.ok && res.body?.prefs) {
-        incogOn = res.body.prefs.incognito === true
-        incogBtn?.classList.toggle('is-active', incogOn)
-        incogBtn?.setAttribute('aria-pressed', incogOn ? 'true' : 'false')
-      }
       const bk = await bridge.meshMemoryRequest('GET', '/backup/status')
-      if (bk?.ok && backupBar) {
+      if (bk?.ok) {
         const jobs = Array.isArray(bk.body?.jobs) ? bk.body.jobs : []
         const active = jobs.find(j => j.status === 'probing' || j.status === 'uploading' || j.status === 'verifying')
         if (active) {
@@ -3247,59 +3234,8 @@ function initOrbSuperMemory(bridge) {
     } catch { /* ignore when mesh plugin idle */ }
   }
 
-  async function loadOrbMemoryList() {
-    if (!memList || typeof bridge.meshMemoryRequest !== 'function') return
-    const q = encodeURIComponent((memSearch?.value ?? '').trim())
-    const res = await bridge.meshMemoryRequest('GET', `/memory/items?kind=all&q=${q}&limit=20`).catch(() => undefined)
-    const items = Array.isArray(res?.body?.items) ? res.body.items : []
-    memList.replaceChildren()
-    if (items.length === 0) {
-      const empty = document.createElement('p')
-      empty.textContent = '暂无匹配的跨端记忆'
-      memList.append(empty)
-      return
-    }
-    for (const item of items) {
-      const row = document.createElement('div')
-      row.className = 'orb-mem-row'
-      const txt = document.createElement('span')
-      txt.textContent = `[${item.originDeviceName || ''}] ${item.kind === 'episode' ? (item.title || item.summary || '') : (item.content || '')}`
-      const del = document.createElement('button')
-      del.type = 'button'
-      del.textContent = '忘掉'
-      del.title = '从所有设备永久删除'
-      del.addEventListener('click', async () => {
-        await bridge.meshMemoryRequest('DELETE', `/memory/items/${item.kind}/${encodeURIComponent(item.id)}`)
-        void loadOrbMemoryList()
-      })
-      row.append(txt, del)
-      memList.append(row)
-    }
-  }
-
-  incogBtn?.addEventListener('click', async () => {
-    if (typeof bridge.meshMemoryRequest !== 'function') return
-    const next = !incogOn
-    const res = await bridge.meshMemoryRequest('POST', '/memory/incognito', { enabled: next }).catch(() => undefined)
-    if (res?.ok) {
-      incogOn = next
-      incogBtn.classList.toggle('is-active', incogOn)
-      incogBtn.setAttribute('aria-pressed', incogOn ? 'true' : 'false')
-    }
-  })
-  memBtn?.addEventListener('click', () => {
-    if (!memDrawer) return
-    memDrawer.hidden = !memDrawer.hidden
-    memBtn.setAttribute('aria-pressed', memDrawer.hidden ? 'false' : 'true')
-    if (!memDrawer.hidden) void loadOrbMemoryList()
-  })
-  memClose?.addEventListener('click', () => {
-    if (memDrawer) memDrawer.hidden = true
-    memBtn?.setAttribute('aria-pressed', 'false')
-  })
-  memSearch?.addEventListener('input', () => { void loadOrbMemoryList() })
-  void refreshOrbMemoryStatus()
-  setInterval(() => { void refreshOrbMemoryStatus() }, 4000)
+  void refreshOrbBackupStatus()
+  setInterval(() => { void refreshOrbBackupStatus() }, 4000)
 }
 
 main()

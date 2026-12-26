@@ -9,6 +9,7 @@ export interface ContextMenuState {
   readonly selectionEnabled: boolean
   readonly lassoEnabled: boolean
   readonly millifractionEnabled: boolean
+  readonly incognitoEnabled: boolean
   readonly openMain: boolean
   /** Newer published version, or null when the ball has nothing to offer. */
   readonly update: string | null
@@ -18,6 +19,8 @@ export interface ContextMenuActions {
   openMain(): void
   openSettings(): void
   openMesh(): void
+  openMemory(): void
+  setIncognito(enabled: boolean): void
   setOverlay(selection: MenuSelection): void
   setBackground(selection: MenuSelection): void
   setSelection(enabled: boolean): void
@@ -50,6 +53,16 @@ export function contextMenuTemplate(state: ContextMenuState, zh: boolean, action
       // The Mesh window is its own helper window, so it does not need the main window.
       label: zh ? '打开互联' : 'Open interconnect',
       click: () => { actions.openMesh() },
+    },
+    {
+      label: zh ? '跨端超级记忆' : 'Super Memory',
+      click: () => { actions.openMemory() },
+    },
+    {
+      label: zh ? '无痕模式（不写入记忆）' : 'Incognito mode (no memory)',
+      type: 'checkbox',
+      checked: state.incognitoEnabled,
+      click: (item) => { actions.setIncognito(item.checked) },
     },
     {
       label: zh ? '悬浮球 Agent 模型' : 'Floating-ball Agent model',
