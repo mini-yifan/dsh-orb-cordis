@@ -416,8 +416,10 @@ describe('interconnect access-log view (FR-5)', () => {
     assert.match(mesh, /auditOutcomeLabel\(entry\)/)
   })
 
-  it('widens the helper path/method allowlist for /audit', () => {
-    assert.match(main, /\|audit\)\$/) // MESH_PATH includes audit
+  it('widens the helper path/method allowlist for /audit, /memory/*, and /backup/*', () => {
+    assert.match(main, /\|audit\|/) // MESH_PATH includes audit
+    assert.match(main, /memory\\\/items/)
+    assert.match(main, /backup\\\/status/)
     assert.match(main, /record\.method !== 'DELETE'/) // DELETE is admitted
   })
 

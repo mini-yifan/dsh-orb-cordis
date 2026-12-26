@@ -19,14 +19,48 @@
         <span id="mesh-dot" class="mesh-dot" aria-hidden="true"></span>
       </div>
       <div class="mesh-actions">
-        <button id="mesh-refresh" type="button">刷新</button>
-        <button id="mesh-audit-toggle" type="button">访问记录</button>
-        <button id="mesh-settings" type="button">设置</button>
-        <button id="mesh-stop-all" type="button" class="mesh-danger">停止所有远程任务</button>
+        <button id="mesh-refresh" type="button" title="刷新设备列表、记忆或访问记录">刷新</button>
+        <button id="mesh-memory-toggle" type="button" title="查看、搜索、添加、编辑或删除跨端同步的超级记忆（一端忘掉，全端真删）">超级记忆</button>
+        <button id="mesh-audit-toggle" type="button" title="查看跨设备文件读写与命令执行记录">访问记录</button>
+        <button id="mesh-settings" type="button" title="打开设置中的「互联」页面">设置</button>
+        <button id="mesh-stop-all" type="button" class="mesh-danger" title="立即停止所有正在运行的跨设备远程任务">停止所有远程任务</button>
       </div>
     </header>
     <p id="mesh-toast" role="status" hidden></p>
     <main>
+      <section id="mesh-memory" hidden>
+        <header class="mesh-audit-head">
+          <div>
+            <h2 id="mesh-memory-title">跨端超级记忆</h2>
+            <p id="mesh-memory-subtitle">只同步悬浮球模式（含后台子 Agent）的工作记录与偏好；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。</p>
+          </div>
+          <div class="mesh-mem-head-actions">
+            <button id="mesh-memory-sync" type="button" title="立即与当前在线设备对账同步记忆；若开启离线加密信箱，会同时拉取并焚毁服务器暂存密文">立即同步</button>
+            <button id="mesh-memory-add" type="button" class="mesh-primary" title="手动添加一条常用偏好或项目背景，自动同步到所有在线设备">记一条</button>
+          </div>
+        </header>
+        <div class="mesh-mem-toolbar">
+          <input id="mesh-memory-search" type="search" placeholder="搜索标题、摘要、文件名或关键词…">
+          <div id="mesh-memory-filters" class="mesh-audit-filters" role="group" aria-label="筛选类型">
+            <button type="button" data-kind="all" class="is-active">全部</button>
+            <button type="button" data-kind="episode">做过的事</button>
+            <button type="button" data-kind="fact">长期偏好</button>
+          </div>
+        </div>
+        <form id="mesh-memory-form" class="mesh-mem-form" hidden>
+          <select id="mesh-memory-category" title="选择记忆类别">
+            <option value="note">备忘</option>
+            <option value="preference">偏好</option>
+            <option value="project">项目</option>
+            <option value="profile">个人</option>
+          </select>
+          <input id="mesh-memory-content" type="text" placeholder="例如：汇报喜欢先给三点式结论；或：Q4 方案定稿在周三前">
+          <button type="submit" class="mesh-primary">保存</button>
+          <button id="mesh-memory-cancel" type="button">取消</button>
+        </form>
+        <div id="mesh-memory-list" role="list"></div>
+        <p id="mesh-memory-empty" hidden>暂无跨端超级记忆。在悬浮球模式下做完任务后会自动提炼同步到这里。</p>
+      </section>
       <section id="mesh-audit" hidden>
         <header class="mesh-audit-head">
           <div>

@@ -46,6 +46,7 @@ function checkInstalled(profile, root) {
     'dsh-orb/host',
     'dsh-orb/mesh',
     'dsh-orb/mesh/device-agent',
+    'dsh-orb/mesh/memory-tools',
     'dsh-orb/mesh/remote-direct-tools',
     'dsh-orb/mesh/return-files',
   ])

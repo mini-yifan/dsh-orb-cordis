@@ -197,6 +197,18 @@ export interface MeshService {
   tasks(): DeviceTask[]
   auditList(query?: MeshAuditQuery): MeshAuditPage | Promise<MeshAuditPage>
   auditClear(): { ok: true; cleared: number } | Promise<{ ok: true; cleared: number }>
+  memoryStatus?(): unknown | Promise<unknown>
+  memoryPrefs?(): unknown | Promise<unknown>
+  updateMemoryPrefs?(patch: unknown): unknown | Promise<unknown>
+  setMemoryIncognito?(enabled: boolean, sessionId?: string): unknown | Promise<unknown>
+  memoryItems?(query?: Record<string, unknown>): unknown | Promise<unknown>
+  addMemoryItem?(input: unknown): unknown | Promise<unknown>
+  updateMemoryItem?(kind: 'episode' | 'fact', id: string, patch: unknown): unknown | Promise<unknown>
+  forgetMemoryItem?(kind: 'episode' | 'fact', id: string, deleteBackup?: boolean): unknown | Promise<unknown>
+  syncMemory?(): unknown | Promise<unknown>
+  backupStatus?(): unknown | Promise<unknown>
+  updateBackupPrefs?(patch: unknown): unknown | Promise<unknown>
+  backupFiles?(input: unknown): unknown | Promise<unknown>
   prefs(): MeshPrefs
   setPrefs(patch: unknown): MeshPrefs
   pair(pairing: string, name?: string): MeshPairSuccess | Promise<MeshPairSuccess>
@@ -638,6 +650,68 @@ export class MockMeshService implements MeshService {
     return { ok: true, cleared: 0 }
   }
 
+  memoryStatus() {
+    return {
+      prefs: { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false },
+      episodeCount: 0,
+      factCount: 0,
+      pendingMailboxCount: 0,
+      syncing: false,
+      serverStorageMode: 'zero-storage',
+    }
+  }
+
+  memoryPrefs() {
+    return { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }
+  }
+
+  updateMemoryPrefs(patch: unknown) {
+    return { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false, ...(typeof patch === 'object' && patch !== null ? patch : {}) }
+  }
+
+  setMemoryIncognito(enabled: boolean) {
+    return { ...this.memoryStatus(), prefs: { ...this.memoryPrefs(), incognito: enabled } }
+  }
+
+  memoryItems() {
+    return []
+  }
+
+  addMemoryItem(input: unknown) {
+    const rec = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {}
+    return { id: 'mock-1', kind: 'fact', originNodeId: 'local', originDeviceName: 'local', category: rec.category ?? 'note', content: rec.content ?? '', tags: [], createdAt: this.clock(), updatedAt: this.clock(), revision: 1 }
+  }
+
+  updateMemoryItem(kind: 'episode' | 'fact', id: string, patch: unknown) {
+    return { id, kind, ...(typeof patch === 'object' && patch !== null ? patch : {}) }
+  }
+
+  forgetMemoryItem() {
+    return { deleted: true, deletedBackups: 0 }
+  }
+
+  syncMemory() {
+    return { peersSynced: 0, pulled: 0, pushed: 0, mailboxPulled: 0 }
+  }
+
+  backupStatus() {
+    return {
+      prefs: { enabled: false, maxFileBytes: 100 * 1024 * 1024, quotaBytes: 10 * 1024 * 1024 * 1024 },
+      targetOnline: false,
+      localUsedBytes: 0,
+      localFileCount: 0,
+      jobs: [],
+    }
+  }
+
+  updateBackupPrefs(patch: unknown) {
+    return { enabled: false, maxFileBytes: 100 * 1024 * 1024, quotaBytes: 10 * 1024 * 1024 * 1024, ...(typeof patch === 'object' && patch !== null ? patch : {}) }
+  }
+
+  backupFiles() {
+    return { receipts: [], skipped: [], failed: [], summary: '模拟模式：未执行真实备份。' }
+  }
+
   prefs(): MeshPrefs {
     return { ...this.prefsState, allowedCallers: [...this.prefsState.allowedCallers] }
   }
@@ -820,6 +894,20 @@ interface PluginMeshLike {
   tasks(): unknown
   auditList?(query: MeshAuditQuery): unknown
   auditClear?(): unknown
+  memoryStatus?(): unknown
+  memoryPrefs?(): unknown
+  updateMemoryPrefs?(patch: unknown): unknown
+  memoryItems?(query?: Record<string, unknown>): unknown
+  backupStatus?(): unknown
+  updateBackupPrefs?(patch: unknown): unknown
+  superMemory?: {
+    setSessionIncognito(enabled: boolean, sessionId?: string): void
+    addManualFact(content: string, category?: string): unknown
+    updateItem(kind: 'episode' | 'fact', id: string, patch: unknown): unknown
+    forget(kind: 'episode' | 'fact', id: string, deleteBackup?: boolean): unknown
+    syncAll(): unknown
+    backupExplicitFiles(paths: readonly string[], options?: Record<string, unknown>): unknown
+  }
   prefs(): unknown
   updatePrefs(patch: unknown): unknown
   pair(input: unknown): unknown
@@ -987,6 +1075,74 @@ class PluginMeshService implements MeshService {
     const value = await this.plugin.auditClear()
     const record = value as { cleared?: unknown } | undefined
     return { ok: true, cleared: typeof record?.cleared === 'number' ? record.cleared : 0 }
+  }
+
+  memoryStatus(): unknown {
+    return typeof this.plugin.memoryStatus === 'function' ? this.plugin.memoryStatus() : { prefs: { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }, episodeCount: 0, factCount: 0, pendingMailboxCount: 0, syncing: false, serverStorageMode: 'zero-storage' }
+  }
+
+  memoryPrefs(): unknown {
+    return typeof this.plugin.memoryPrefs === 'function' ? this.plugin.memoryPrefs() : { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }
+  }
+
+  updateMemoryPrefs(patch: unknown): unknown {
+    return typeof this.plugin.updateMemoryPrefs === 'function' ? this.plugin.updateMemoryPrefs(patch) : this.memoryPrefs()
+  }
+
+  setMemoryIncognito(enabled: boolean, sessionId?: string): unknown {
+    if (sessionId && this.plugin.superMemory) {
+      this.plugin.superMemory.setSessionIncognito(enabled, sessionId)
+      return this.memoryStatus()
+    }
+    this.updateMemoryPrefs({ incognito: enabled })
+    return this.memoryStatus()
+  }
+
+  memoryItems(query: Record<string, unknown> = {}): unknown {
+    return typeof this.plugin.memoryItems === 'function' ? this.plugin.memoryItems(query) : []
+  }
+
+  addMemoryItem(input: unknown): unknown {
+    const rec = input && typeof input === 'object' ? input as Record<string, unknown> : {}
+    if (!this.plugin.superMemory) throw new MeshRequestError(501, 'not_supported', '当前互联插件版本不支持超级记忆')
+    return this.plugin.superMemory.addManualFact(String(rec.content ?? ''), typeof rec.category === 'string' ? rec.category : 'note')
+  }
+
+  updateMemoryItem(kind: 'episode' | 'fact', id: string, patch: unknown): unknown {
+    if (!this.plugin.superMemory) throw new MeshRequestError(501, 'not_supported', '当前互联插件版本不支持超级记忆')
+    return this.plugin.superMemory.updateItem(kind, id, patch)
+  }
+
+  async forgetMemoryItem(kind: 'episode' | 'fact', id: string, deleteBackup = false): Promise<unknown> {
+    if (!this.plugin.superMemory) throw new MeshRequestError(501, 'not_supported', '当前互联插件版本不支持超级记忆')
+    return await this.plugin.superMemory.forget(kind, id, deleteBackup)
+  }
+
+  async syncMemory(): Promise<unknown> {
+    if (!this.plugin.superMemory) return { peersSynced: 0, pulled: 0, pushed: 0, mailboxPulled: 0 }
+    return await this.plugin.superMemory.syncAll()
+  }
+
+  async backupStatus(): Promise<unknown> {
+    if (typeof this.plugin.backupStatus !== 'function') {
+      return { prefs: { enabled: false, maxFileBytes: 100 * 1024 * 1024, quotaBytes: 10 * 1024 * 1024 * 1024 }, targetOnline: false, localUsedBytes: 0, localFileCount: 0, jobs: [] }
+    }
+    return await this.plugin.backupStatus()
+  }
+
+  updateBackupPrefs(patch: unknown): unknown {
+    return typeof this.plugin.updateBackupPrefs === 'function' ? this.plugin.updateBackupPrefs(patch) : {}
+  }
+
+  async backupFiles(input: unknown): Promise<unknown> {
+    if (!this.plugin.superMemory) throw new MeshRequestError(501, 'not_supported', '当前互联插件版本不支持文件备份')
+    const rec = input && typeof input === 'object' ? input as Record<string, unknown> : {}
+    const paths = Array.isArray(rec.paths) ? rec.paths.filter((p): p is string => typeof p === 'string') : []
+    return await this.plugin.superMemory.backupExplicitFiles(paths, {
+      note: typeof rec.note === 'string' ? rec.note : undefined,
+      sessionId: typeof rec.sessionId === 'string' ? rec.sessionId : undefined,
+      confirmLarge: rec.confirmLarge === true,
+    })
   }
 
   prefs(): MeshPrefs {

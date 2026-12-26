@@ -67,6 +67,19 @@ function loadSection(hooks = {}) {
     hostDeviceId: 'h',
     clientDeviceId: 'c',
   }]
+  let memoryPrefs = {
+    enabled: true,
+    offlineMailboxEnabled: false,
+    smartPeekEnabled: true,
+    incognito: false,
+  }
+  let backupPrefs = {
+    enabled: false,
+    targetNodeId: '',
+    backupDir: '/tmp/orb-backups',
+    maxFileBytes: 100 * 1024 * 1024,
+    quotaBytes: 10 * 1024 * 1024 * 1024,
+  }
   const intervals = []
   const snapshot = {
     supported: true,
@@ -215,6 +228,37 @@ function loadSection(hooks = {}) {
       if (path === '/.dsh-orb/mesh/status') return json(meshStatus)
       if (path === '/.dsh-orb/mesh/nodes') return json(meshNodes)
       if (path.startsWith('/.dsh-orb/mesh/audit')) return json({ items: [], total: 0 })
+      if (path === '/.dsh-orb/mesh/memory/status') {
+        return json({
+          prefs: { ...memoryPrefs },
+          episodeCount: 2,
+          factCount: 1,
+          pendingMailboxCount: 0,
+          lastSyncAt: 1700000000000,
+          serverStorageMode: memoryPrefs.offlineMailboxEnabled ? 'encrypted-mailbox' : 'zero-storage',
+        })
+      }
+      if (path === '/.dsh-orb/mesh/memory/prefs' && options.method === 'PUT') {
+        memoryPrefs = { ...memoryPrefs, ...JSON.parse(options.body) }
+        return json({ ...memoryPrefs })
+      }
+      if (path === '/.dsh-orb/mesh/memory/sync' && options.method === 'POST') {
+        return json({ ok: true, syncedPeers: 1 })
+      }
+      if (path === '/.dsh-orb/mesh/backup/status') {
+        return json({
+          prefs: { ...backupPrefs },
+          localFileCount: 1,
+          localUsedBytes: 5 * 1024 * 1024,
+        })
+      }
+      if (path === '/.dsh-orb/mesh/backup/prefs' && options.method === 'PUT') {
+        backupPrefs = { ...backupPrefs, ...JSON.parse(options.body) }
+        return json({ ...backupPrefs })
+      }
+      if (path === '/.dsh-orb/mesh/open' && options.method === 'POST') {
+        return json({ ok: true })
+      }
       if (path === '/.dsh-orb/mesh/pair' && options.method === 'POST') {
         const body = JSON.parse(options.body)
         const node = { ...meshStatus.node, name: body.name || 'Mac1' }
@@ -1712,8 +1756,16 @@ describe('settings section', () => {
     view = page.renderMesh()
     assert.deepEqual(
       page.calls.filter((call) => String(call.path).startsWith('/.dsh-orb/mesh')).map((call) => call.path),
-      ['/.dsh-orb/mesh/status', '/.dsh-orb/mesh/nodes', '/.dsh-orb/mesh/audit?direction=all&limit=3'],
+      [
+        '/.dsh-orb/mesh/status',
+        '/.dsh-orb/mesh/nodes',
+        '/.dsh-orb/mesh/audit?direction=all&limit=3',
+        '/.dsh-orb/mesh/memory/status',
+        '/.dsh-orb/mesh/backup/status',
+      ],
     )
+    // Super Memory and Backup cards stay hidden on the unpaired first-run screen.
+    assert.equal(find(view, (node) => node.children?.includes('跨端超级记忆')).length, 0)
     assert.equal(find(view, (node) => node.children?.includes('尚未加入互联')).length, 1)
     assert.equal(find(view, (node) => node.children?.includes('静态假数据')).length, 0)
     // The primary path is now a single switch; the pairing string lives under
@@ -1747,10 +1799,73 @@ describe('settings section', () => {
     assert.ok(pairCall)
     assert.equal(JSON.parse(pairCall.options.body).pairing, `dshmesh://YOUR_SERVER_IP:443/pair?v=1&code=TESTPAIR&fp=${MESH_FP}`)
     assert.equal(page.meshStatus().paired, true)
+    assert.equal(find(view, (node) => node.children?.includes('跨端超级记忆')).length, 1)
+    assert.equal(find(view, (node) => node.children?.includes('记忆驱动的文件备份')).length, 1)
     assert.equal(find(view, (node) => node.children?.includes('https://YOUR_SERVER_IP:443')).length, 1)
     assert.equal(find(view, (node) => node.children?.includes(MESH_FP)).length, 1)
     assert.equal(find(view, (node) => node.children?.includes('公司 Windows')).length, 1)
     assert.equal(find(view, (node) => node.children?.includes('退出互联')).length, 1)
+  })
+
+  it('shows explained Super Memory and Backup controls when paired and persists updates', async () => {
+    const page = loadSection()
+    const local = { nodeId: 'node-local', name: '书房 Mac', platform: 'darwin', online: true, hostDeviceId: 'h', clientDeviceId: 'c' }
+    page.setMeshStatus({
+      paired: true,
+      server: { url: 'https://YOUR_SERVER_IP:443', fp: MESH_FP },
+      node: local,
+      connection: 'connected',
+      peersOnline: 1,
+      peersTotal: 2,
+    })
+    page.setMeshNodes([local, ...peerNodes])
+    page.reset()
+    let view = page.renderMesh()
+    await page.flush()
+    view = page.renderMesh()
+
+    assert.equal(find(view, (node) => node.children?.includes('服务器 0 落盘')).length, 1)
+    assert.equal(find(view, (node) => node.children?.includes('打开互联窗口浏览、搜索、修改或一端忘掉全端真删。')).length, 1)
+
+    const mailboxSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱（默认关闭）')[0]
+    assert.ok(mailboxSwitch)
+    assert.equal(mailboxSwitch.props['aria-checked'], 'false')
+    mailboxSwitch.props.onClick()
+    await settle()
+    view = page.renderMesh()
+    const mailboxCall = page.calls.find((call) => call.path === '/.dsh-orb/mesh/memory/prefs')
+    assert.deepEqual(JSON.parse(mailboxCall.options.body), { offlineMailboxEnabled: true })
+    assert.equal(find(view, (node) => node.children?.includes('已开启密文信箱')).length, 1)
+    const mailboxSwitchOn = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱（默认关闭）')[0]
+    assert.equal(String(mailboxSwitchOn.props.className).includes('is-on'), true)
+
+    const openMemoryBtn = find(view, (node) => node.type === 'button' && node.children?.includes('打开超级记忆本'))[0]
+    assert.ok(openMemoryBtn)
+    openMemoryBtn.props.onClick()
+    await settle()
+    const openCall = page.calls.find((call) => call.path === '/.dsh-orb/mesh/open')
+    assert.deepEqual(JSON.parse(openCall.options.body), { view: 'memory' })
+
+    const syncBtn = find(view, (node) => node.type === 'button' && node.children?.includes('立即同步记忆'))[0]
+    assert.ok(syncBtn)
+    syncBtn.props.onClick()
+    await settle()
+    view = page.renderMesh()
+    assert.equal(page.calls.some((call) => call.path === '/.dsh-orb/mesh/memory/sync' && call.options.method === 'POST'), true)
+    assert.equal(find(view, (node) => node.children?.includes('已完成跨端记忆对账。')).length, 1)
+
+    const backupSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '开启任务文件备份')[0]
+    assert.ok(backupSwitch)
+    backupSwitch.props.onClick()
+    await settle()
+    view = page.renderMesh()
+    const backupSelect = find(view, (node) => node.type === 'select' && find(node, (c) => c.type === 'option' && c.props?.value === 'node-company').length === 1)[0]
+    assert.ok(backupSelect)
+    backupSelect.props.onChange({ target: { value: 'node-company' } })
+    await settle()
+    const backupCalls = page.calls.filter((call) => call.path === '/.dsh-orb/mesh/backup/prefs')
+    assert.deepEqual(JSON.parse(backupCalls[0].options.body), { enabled: true })
+    assert.deepEqual(JSON.parse(backupCalls[1].options.body), { targetNodeId: 'node-company' })
   })
 
   it('builds the same pairing string from the manual fields', async () => {

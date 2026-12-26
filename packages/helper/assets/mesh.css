@@ -907,3 +907,116 @@ body.audit-view #mesh-detail {
   color: var(--muted, #888);
   font-size: 12px;
 }
+
+body.memory-view #mesh-side,
+body.memory-view #mesh-detail,
+body.memory-view #mesh-audit,
+body.audit-view #mesh-memory {
+  display: none;
+}
+
+#mesh-memory {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+#mesh-memory[hidden] {
+  display: none;
+}
+
+.mesh-mem-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.mesh-primary {
+  border-color: var(--accent, #2563eb) !important;
+  background: var(--accent, #2563eb) !important;
+  color: #fff !important;
+}
+
+.mesh-mem-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+#mesh-memory-search {
+  flex: 1 1 220px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.mesh-mem-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 10px;
+}
+
+.mesh-mem-form input {
+  flex: 1 1 260px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.mesh-mem-form select,
+.mesh-mem-form button,
+.mesh-mem-actions button,
+.mesh-mem-head-actions button {
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#mesh-memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mesh-mem-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 10px;
+}
+
+.mesh-mem-badge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.mesh-mem-badge.is-backed {
+  color: #12b76a;
+  background: color-mix(in srgb, #12b76a 12%, transparent);
+}
+
+.mesh-mem-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

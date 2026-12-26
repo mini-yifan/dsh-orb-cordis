@@ -1654,3 +1654,89 @@ body.approving #lasso-ball {
   cursor: default;
   opacity: 0.6;
 }
+
+#orb-incognito,
+#orb-memory-open {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink, currentColor);
+  background: transparent;
+  cursor: pointer;
+}
+
+#orb-incognito.is-active {
+  border-color: #d97706;
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+  font-weight: 600;
+}
+
+#orb-memory-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px;
+  margin: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel, #fff);
+  font-size: 12px;
+}
+
+#orb-memory-drawer[hidden] {
+  display: none;
+}
+
+.orb-mem-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#orb-memory-search {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: inherit;
+}
+
+.orb-mem-row {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.orb-mem-row button {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+#orb-backup-bar {
+  margin: 0 10px 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  color: var(--ink, currentColor);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

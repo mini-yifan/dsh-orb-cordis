@@ -103,7 +103,7 @@ export interface OrbControl {
    */
   openExternal?(url: string): void
   /** Ask the helper process to focus or open the interconnect window; false when the ball is off or unreachable. */
-  openMeshWindow?(view?: 'audit'): boolean
+  openMeshWindow?(view?: 'audit' | 'memory'): boolean
   publishChrome(): Promise<void>
   setOverlayModel(selection: AgentModelSelection): Promise<void>
   setBackgroundModel(selection: AgentModelSelection): Promise<void>
@@ -617,7 +617,7 @@ async function handleMesh(
   url: URL,
   req: IncomingMessage,
   res: ServerResponse,
-  options: { defaultServer?: string; openExternal?: (url: string) => void; openMeshWindow?: (view?: 'audit') => boolean } = {},
+  options: { defaultServer?: string; openExternal?: (url: string) => void; openMeshWindow?: (view?: 'audit' | 'memory') => boolean } = {},
 ): Promise<void> {
   try {
     if (method === 'GET' && rest === '/status') {
@@ -663,6 +663,69 @@ async function handleMesh(
     }
     if (method === 'DELETE' && rest === '/audit') {
       sendJson(res, 200, await mesh.auditClear())
+      return
+    }
+    if (method === 'GET' && rest === '/memory/status') {
+      sendJson(res, 200, await mesh.memoryStatus?.() ?? { prefs: { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }, episodeCount: 0, factCount: 0, pendingMailboxCount: 0, syncing: false, serverStorageMode: 'zero-storage' })
+      return
+    }
+    if (method === 'GET' && rest === '/memory/prefs') {
+      sendJson(res, 200, await mesh.memoryPrefs?.() ?? { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false })
+      return
+    }
+    if (method === 'PUT' && rest === '/memory/prefs') {
+      sendJson(res, 200, await mesh.updateMemoryPrefs?.(await readJson(req)) ?? {})
+      return
+    }
+    if (method === 'POST' && rest === '/memory/incognito') {
+      const body = asRecord(await readJson(req))
+      const enabled = body?.enabled === true
+      const sessionId = typeof body?.sessionId === 'string' ? body.sessionId : undefined
+      sendJson(res, 200, await mesh.setMemoryIncognito?.(enabled, sessionId) ?? {})
+      return
+    }
+    if (method === 'GET' && rest === '/memory/items') {
+      const q = url.searchParams.get('q') ?? undefined
+      const kind = url.searchParams.get('kind') ?? 'all'
+      const nodeId = url.searchParams.get('nodeId') ?? undefined
+      const limit = integerParam(url, 'limit') ?? 80
+      sendJson(res, 200, { items: await mesh.memoryItems?.({ q, kind, nodeId, limit }) ?? [] })
+      return
+    }
+    if (method === 'POST' && rest === '/memory/items') {
+      sendJson(res, 201, await mesh.addMemoryItem?.(await readJson(req)) ?? {})
+      return
+    }
+    const memItem = /^\/memory\/items\/(episode|fact)\/([^/]+)$/.exec(rest)
+    if (memItem !== null) {
+      const kind = memItem[1] as 'episode' | 'fact'
+      const id = decodeURIComponent(memItem[2] ?? '')
+      if (method === 'PUT') {
+        const updated = await mesh.updateMemoryItem?.(kind, id, await readJson(req))
+        if (!updated) throw new MeshRequestError(404, 'not_found', '记忆不存在')
+        sendJson(res, 200, updated)
+        return
+      }
+      if (method === 'DELETE') {
+        const deleteBackup = url.searchParams.get('deleteBackup') === 'true'
+        sendJson(res, 200, await mesh.forgetMemoryItem?.(kind, id, deleteBackup) ?? { deleted: false })
+        return
+      }
+    }
+    if (method === 'POST' && rest === '/memory/sync') {
+      sendJson(res, 200, await mesh.syncMemory?.() ?? { peersSynced: 0, pulled: 0, pushed: 0, mailboxPulled: 0 })
+      return
+    }
+    if (method === 'GET' && rest === '/backup/status') {
+      sendJson(res, 200, await mesh.backupStatus?.() ?? { prefs: { enabled: false, maxFileBytes: 100 * 1024 * 1024, quotaBytes: 10 * 1024 * 1024 * 1024 }, targetOnline: false, localUsedBytes: 0, localFileCount: 0, jobs: [] })
+      return
+    }
+    if (method === 'PUT' && rest === '/backup/prefs') {
+      sendJson(res, 200, await mesh.updateBackupPrefs?.(await readJson(req)) ?? {})
+      return
+    }
+    if (method === 'POST' && rest === '/backup/files') {
+      sendJson(res, 200, await mesh.backupFiles?.(await readJson(req)) ?? { receipts: [], skipped: [], failed: [] })
       return
     }
     if (method === 'GET' && rest === '/prefs') {
@@ -730,10 +793,10 @@ async function handleMesh(
       return
     }
     if (method === 'POST' && rest === '/open') {
-      // `{ view: 'audit' }` lands directly on the access log; a bare open
-      // shows the workspace tree.
+      // `{ view: 'audit' }` opens access log; `{ view: 'memory' }` opens Super Memory.
       const body = await readJson(req).catch(() => undefined)
-      const view = asRecord(body)?.view === 'audit' ? 'audit' as const : undefined
+      const rawView = asRecord(body)?.view
+      const view = rawView === 'audit' ? 'audit' as const : rawView === 'memory' ? 'memory' as const : undefined
       if (options.openMeshWindow?.(view) !== true) {
         throw new MeshRequestError(409, 'ball_disabled', '请先开启悬浮球后再打开互联窗口')
       }

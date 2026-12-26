@@ -319,6 +319,33 @@ window.__ModuleLoader__.load({
         auditHint: '跨设备直连查文件、传文件与命令会在两端留痕；文件内容不入库。',
         auditOpen: '查看全部记录',
         auditEmpty: '暂无访问记录。',
+        memoryTitle: '跨端超级记忆',
+        memoryBadgeZero: '服务器 0 落盘',
+        memoryBadgeMailbox: '已开启密文信箱',
+        memoryEnabled: '开启跨端超级记忆',
+        memoryEnabledHint: '自动记录悬浮球模式（含后台子 Agent）做过的事和关键偏好，并通过端到端加密同步给同账号的其他在线设备；默认不在服务器保存任何记忆数据。',
+        memoryMailbox: '离线加密暂存信箱（默认关闭）',
+        memoryMailboxHint: '默认关闭（服务器严格 0 落盘）。如果没有 24 小时常开的电脑，打开此开关后，设备离线前会用本机群密钥把记忆加密成服务器无法解密的密文暂存，其他设备上线拉取后服务器立即物理删除（绝不存任何文件）。',
+        memorySmartPeek: '文档轻摘要（Smart Peek）',
+        memorySmartPeekHint: '主动备份 Word / PPT / PDF 等文档时，顺手提取标题和简短主题写进记忆，方便出门后在手机上用关键词直接找到它。',
+        memoryOpen: '打开超级记忆本',
+        memoryOpenHint: '打开互联窗口浏览、搜索、修改或一端忘掉全端真删。',
+        memorySyncNow: '立即同步记忆',
+        memorySynced: '已完成跨端记忆对账。',
+        memoryStats: '已记录 {episodes} 条工作事件 · {facts} 条长期偏好',
+        backupTitle: '记忆驱动的文件备份',
+        backupEnabled: '开启任务文件备份',
+        backupEnabledHint: '当悬浮球/子 Agent 改完文件，或你通过语音、打字、小卫星球圈选指定文件备份时，自动高速加密备份到下方指定的备份设备；原电脑离线后，手机可依据记忆精准调度备份机继续编辑。',
+        backupTarget: '指定备份设备',
+        backupTargetNone: '不指定（仅记录记忆，不上传文件）',
+        backupTargetHint: '建议选择平时在线时间长的设备（如云电脑或家中常开电脑）。不要求 24 小时在线——备份时在线就立刻传，离线则老实记为未备份，绝不瞎翻备份机。',
+        backupDir: '本机备份接收目录',
+        backupDirHint: '当本机被其他设备选为备份机时，接收到的备份文件会落盘到此目录；支持直连优先、并行高速传输、改后增量秒传与断点续传。',
+        backupMaxFile: '单文件上限（MB）',
+        backupQuota: '本机备份空间配额（GB）',
+        backupSave: '保存备份设置',
+        backupSaved: '备份设置已保存。',
+        backupUsage: '本机已存备份：{count} 个文件 · {used} MB',
         unpair: '退出互联',
         unpairConfirm: '退出互联会撤销本机在这台服务器上的身份。确定退出吗？',
         pairWarning: '配对完成，但有一个提醒：{message}',
@@ -653,6 +680,33 @@ window.__ModuleLoader__.load({
         auditHint: 'Direct cross-device file reads, transfers and commands are logged on both ends; file contents are never stored.',
         auditOpen: 'View all records',
         auditEmpty: 'No access records yet.',
+        memoryTitle: 'Cross-device Super Memory',
+        memoryBadgeZero: 'Zero server storage',
+        memoryBadgeMailbox: 'Encrypted mailbox on',
+        memoryEnabled: 'Enable cross-device Super Memory',
+        memoryEnabledHint: 'Automatically remembers floating-orb work (including sub-agents) and user preferences, syncing E2EE to online devices. Zero memory data is stored on the server by default.',
+        memoryMailbox: 'Offline encrypted mailbox (off by default)',
+        memoryMailboxHint: 'Strictly off (0 bytes on server) by default. If you do not keep a computer always online, enabling this caches AES-256-GCM ciphertext encrypted with your device-group key; the server cannot decrypt it, stores no files, and deletes each envelope immediately after devices acknowledge receipt.',
+        memorySmartPeek: 'Document Smart Peek',
+        memorySmartPeekHint: 'When manually backing up Word / PPT / PDF files, extracts a short title and topic excerpt into memory so you can find the file by keyword on mobile later.',
+        memoryOpen: 'Open Super Memory',
+        memoryOpenHint: 'Browse, search, edit, or permanently forget memories across all devices.',
+        memorySyncNow: 'Sync memories now',
+        memorySynced: 'Cross-device memory reconciliation complete.',
+        memoryStats: '{episodes} episodes · {facts} facts',
+        backupTitle: 'Memory-driven file backup',
+        backupEnabled: 'Enable task file backup',
+        backupEnabledHint: 'Automatically backs up files edited by the orb or delegated via Lasso/voice/text/drag-drop to your chosen backup device so mobile can continue offline work accurately from memory.',
+        backupTarget: 'Backup device',
+        backupTargetNone: 'None (memory only)',
+        backupTargetHint: 'Pick a device that stays online often (e.g. a cloud PC or home desktop). Does not need to be 24/7 online — offline targets are honestly recorded as not backed up.',
+        backupDir: 'Local backup receive folder',
+        backupDirHint: 'Used when another device backs up files to this machine. Supports direct-first parallel transfers, delta sync and resumable chunks.',
+        backupMaxFile: 'Max file size (MB)',
+        backupQuota: 'Local backup quota (GB)',
+        backupSave: 'Save backup settings',
+        backupSaved: 'Backup settings saved.',
+        backupUsage: 'Stored locally: {count} files · {used} MB',
         unpair: 'Leave interconnect',
         unpairConfirm: 'Leaving revokes this computer’s identity on the server. Continue?',
         pairWarning: 'Connected, with a warning: {message}',
@@ -1093,7 +1147,10 @@ window.__ModuleLoader__.load({
      */
     function OrbMeshSection() {
       const text = copy()
-      const [state, setState] = React.useState({ status: 'loading', error: '', snapshot: null, nodes: [], audit: [] })
+      const [state, setState] = React.useState({ status: 'loading', error: '', snapshot: null, nodes: [], audit: [], memory: null, backup: null })
+      const [backupDirDraft, setBackupDirDraft] = React.useState('')
+      const [backupMaxMb, setBackupMaxMb] = React.useState('100')
+      const [backupQuotaGb, setBackupQuotaGb] = React.useState('10')
       const [busy, setBusy] = React.useState(false)
       const [actionError, setActionError] = React.useState('')
       const [notice, setNotice] = React.useState('')
@@ -1117,17 +1174,26 @@ window.__ModuleLoader__.load({
         const seq = requestSeq.current + 1
         requestSeq.current = seq
         try {
-          const [snapshot, nodes, audit] = await Promise.all([
+          const [snapshot, nodes, audit, memory, backup] = await Promise.all([
             meshCall('/status'),
             meshCall('/nodes'),
             meshCall('/audit?direction=all&limit=3').catch(() => ({ items: [] })),
+            meshCall('/memory/status').catch(() => null),
+            meshCall('/backup/status').catch(() => null),
           ])
           if (seq !== requestSeq.current) return
           setState({
             status: 'ready', error: '', snapshot,
             nodes: Array.isArray(nodes) ? nodes : [],
             audit: Array.isArray(audit && audit.items) ? audit.items : [],
+            memory,
+            backup,
           })
+          if (backup && backup.prefs) {
+            if (typeof backup.prefs.backupDir === 'string') setBackupDirDraft(backup.prefs.backupDir)
+            if (typeof backup.prefs.maxFileBytes === 'number') setBackupMaxMb(String(Math.max(1, Math.round(backup.prefs.maxFileBytes / (1024 * 1024)))))
+            if (typeof backup.prefs.quotaBytes === 'number') setBackupQuotaGb(String(Math.max(1, Math.round(backup.prefs.quotaBytes / (1024 * 1024 * 1024)))))
+          }
           const nodeName = snapshot && snapshot.node && typeof snapshot.node.name === 'string' ? snapshot.node.name : ''
           const resolvedName = snapshot && typeof snapshot.deviceName === 'string' && snapshot.deviceName.trim() !== ''
             ? snapshot.deviceName
@@ -1563,6 +1629,205 @@ window.__ModuleLoader__.load({
               onClick: () => { void unpair() },
             }, text.mesh.unpair))))
 
+      async function saveMemoryPref(patch) {
+        if (busy) return
+        setBusy(true); setActionError(''); setNotice('')
+        try {
+          await meshCall('/memory/prefs', {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(patch),
+          })
+          await load()
+        } catch (error) {
+          setActionError(meshErrorMessage(error.code, error.body, text, pairing))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      async function triggerMemorySync() {
+        if (busy) return
+        setBusy(true); setActionError(''); setNotice('')
+        try {
+          await meshCall('/memory/sync', { method: 'POST' })
+          setNotice(text.mesh.memorySynced)
+          await load()
+        } catch (error) {
+          setActionError(meshErrorMessage(error.code, error.body, text, pairing))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      async function saveBackupPref(patch) {
+        if (busy) return
+        setBusy(true); setActionError(''); setNotice('')
+        try {
+          await meshCall('/backup/prefs', {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(patch),
+          })
+          setNotice(text.mesh.backupSaved)
+          await load()
+        } catch (error) {
+          setActionError(meshErrorMessage(error.code, error.body, text, pairing))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const mem = state.memory
+      const memPrefs = (mem && mem.prefs) || { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }
+      const bk = state.backup
+      const bkPrefs = (bk && bk.prefs) || { enabled: false, targetNodeId: '', backupDir: '', maxFileBytes: 100 * 1024 * 1024, quotaBytes: 10 * 1024 * 1024 * 1024 }
+      const selfId = snap && snap.node ? snap.node.nodeId : ''
+      const backupPeers = state.nodes.filter((n) => n && n.self !== true && n.nodeId !== selfId)
+
+      const memoryCard = h('section', { className: 'dsh-orb-set-card' },
+        cardHead('history', text.mesh.memoryTitle, null,
+          h('span', { className: 'dsh-orb-mesh-state' }, memPrefs.offlineMailboxEnabled ? text.mesh.memoryBadgeMailbox : text.mesh.memoryBadgeZero)),
+        h('div', { className: 'dsh-orb-set-card-body' },
+          h('div', { className: 'dsh-orb-mesh-toggle-row' },
+            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
+              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.memoryEnabled),
+              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memoryEnabledHint)),
+            h('button', {
+              type: 'button',
+              className: `dsh-orb-mesh-toggle${memPrefs.enabled ? ' is-on' : ''}`,
+              role: 'switch',
+              'aria-checked': memPrefs.enabled ? 'true' : 'false',
+              'aria-label': text.mesh.memoryEnabled,
+              disabled: busy,
+              onClick: () => { void saveMemoryPref({ enabled: !memPrefs.enabled }) },
+            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
+          h('div', { className: 'dsh-orb-mesh-toggle-row' },
+            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
+              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.memoryMailbox),
+              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memoryMailboxHint)),
+            h('button', {
+              type: 'button',
+              className: `dsh-orb-mesh-toggle${memPrefs.offlineMailboxEnabled ? ' is-on' : ''}`,
+              role: 'switch',
+              'aria-checked': memPrefs.offlineMailboxEnabled ? 'true' : 'false',
+              'aria-label': text.mesh.memoryMailbox,
+              disabled: busy,
+              onClick: () => { void saveMemoryPref({ offlineMailboxEnabled: !memPrefs.offlineMailboxEnabled }) },
+            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
+          h('div', { className: 'dsh-orb-mesh-toggle-row' },
+            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
+              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.memorySmartPeek),
+              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memorySmartPeekHint)),
+            h('button', {
+              type: 'button',
+              className: `dsh-orb-mesh-toggle${memPrefs.smartPeekEnabled ? ' is-on' : ''}`,
+              role: 'switch',
+              'aria-checked': memPrefs.smartPeekEnabled ? 'true' : 'false',
+              'aria-label': text.mesh.memorySmartPeek,
+              disabled: busy,
+              onClick: () => { void saveMemoryPref({ smartPeekEnabled: !memPrefs.smartPeekEnabled }) },
+            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
+          mem
+            ? h('p', { className: 'dsh-orb-set-field-hint' },
+                text.mesh.memoryStats.replace('{episodes}', String(mem.episodeCount || 0)).replace('{facts}', String(mem.factCount || 0))
+                + (mem.lastSyncAt ? ` · ${new Date(mem.lastSyncAt).toLocaleString()}` : ''))
+            : null,
+          h('div', { className: 'dsh-orb-set-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-orb-set-button dsh-orb-set-primary',
+              title: text.mesh.memoryOpenHint,
+              disabled: busy,
+              onClick: () => { void openMeshWindow('memory') },
+            }, text.mesh.memoryOpen),
+            h('button', {
+              type: 'button',
+              className: 'dsh-orb-set-button',
+              disabled: busy,
+              onClick: () => { void triggerMemorySync() },
+            }, text.mesh.memorySyncNow)),
+          h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memoryOpenHint)))
+
+      const backupCard = h('section', { className: 'dsh-orb-set-card' },
+        cardHead('mesh', text.mesh.backupTitle, null),
+        h('div', { className: 'dsh-orb-set-card-body' },
+          h('div', { className: 'dsh-orb-mesh-toggle-row' },
+            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
+              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupEnabled),
+              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.backupEnabledHint)),
+            h('button', {
+              type: 'button',
+              className: `dsh-orb-mesh-toggle${bkPrefs.enabled ? ' is-on' : ''}`,
+              role: 'switch',
+              'aria-checked': bkPrefs.enabled ? 'true' : 'false',
+              'aria-label': text.mesh.backupEnabled,
+              disabled: busy,
+              onClick: () => { void saveBackupPref({ enabled: !bkPrefs.enabled }) },
+            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
+          h('label', { className: 'dsh-orb-set-field' },
+            h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupTarget),
+            h('select', {
+              className: 'dsh-orb-set-input',
+              value: bkPrefs.targetNodeId || '',
+              disabled: busy,
+              onChange: (event) => { void saveBackupPref({ targetNodeId: event.target.value }) },
+            },
+              h('option', { value: '' }, text.mesh.backupTargetNone),
+              ...backupPeers.map((node) => h('option', { key: node.nodeId, value: node.nodeId },
+                `${node.name} (${node.online ? text.mesh.online : text.mesh.offline})`))),
+            h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.backupTargetHint)),
+          h('label', { className: 'dsh-orb-set-field' },
+            h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupDir),
+            h('input', {
+              className: 'dsh-orb-set-input',
+              value: backupDirDraft,
+              disabled: busy,
+              onChange: (event) => { setBackupDirDraft(event.target.value) },
+            }),
+            h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.backupDirHint)),
+          h('div', { className: 'dsh-orb-mesh-name-row' },
+            h('label', { className: 'dsh-orb-set-field' },
+              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupMaxFile),
+              h('input', {
+                className: 'dsh-orb-set-input',
+                type: 'number',
+                min: 1,
+                max: 500,
+                value: backupMaxMb,
+                disabled: busy,
+                onChange: (event) => { setBackupMaxMb(event.target.value) },
+              })),
+            h('label', { className: 'dsh-orb-set-field' },
+              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupQuota),
+              h('input', {
+                className: 'dsh-orb-set-input',
+                type: 'number',
+                min: 1,
+                max: 500,
+                value: backupQuotaGb,
+                disabled: busy,
+                onChange: (event) => { setBackupQuotaGb(event.target.value) },
+              })),
+            h('button', {
+              type: 'button',
+              className: 'dsh-orb-set-button',
+              disabled: busy,
+              onClick: () => {
+                void saveBackupPref({
+                  backupDir: backupDirDraft.trim(),
+                  maxFileBytes: Math.max(1, Number(backupMaxMb) || 100) * 1024 * 1024,
+                  quotaBytes: Math.max(1, Number(backupQuotaGb) || 10) * 1024 * 1024 * 1024,
+                })
+              },
+            }, text.mesh.backupSave)),
+          bk
+            ? h('p', { className: 'dsh-orb-set-field-hint' },
+                text.mesh.backupUsage
+                  .replace('{count}', String(bk.localFileCount || 0))
+                  .replace('{used}', String(Math.round((bk.localUsedBytes || 0) / (1024 * 1024)))))
+            : null))
+
       const auditCard = h('section', { className: 'dsh-orb-set-card' },
         cardHead('history', text.mesh.auditTitle, null),
         h('div', { className: 'dsh-orb-set-card-body' },
@@ -1614,7 +1879,7 @@ window.__ModuleLoader__.load({
           : null,
         // The access log outlives pairing: after unpair the user must still be
         // able to audit what had already happened on this machine.
-        snap === null ? null : h(React.Fragment, null, paired ? pairedCard : pairCard, auditCard))
+        snap === null ? null : h(React.Fragment, null, paired ? pairedCard : pairCard, paired ? memoryCard : null, paired ? backupCard : null, auditCard))
     }
 
     function OrbSettingsSection(props) {
@@ -3903,6 +4168,8 @@ window.__ModuleLoader__.load({
   transform: translateX(0);
   transition: transform 150ms cubic-bezier(.32, .72, 0, 1);
 }
+.dsh-orb-mesh-toggle.is-on { background: var(--dsw-static-blue-500, #4d6bfe); }
+.dsh-orb-mesh-toggle.is-on .dsh-orb-mesh-toggle-knob { transform: translateX(20px); }
 .dsh-orb-mesh-toggle.is-busy { background: var(--dsw-static-blue-500, #4d6bfe); cursor: progress; }
 .dsh-orb-mesh-toggle.is-busy .dsh-orb-mesh-toggle-knob { transform: translateX(20px); }
 .dsh-orb-mesh-toggle:focus-visible { outline: 2px solid var(--dsw-static-blue-500, #4d6bfe); outline-offset: 2px; }

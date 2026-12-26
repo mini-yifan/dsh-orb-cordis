@@ -95,6 +95,9 @@ contextBridge.exposeInMainWorld('dshOrb', {
   openExternal(url) {
     ipcRenderer.send('orb:open-external', url)
   },
+  meshMemoryRequest(method, path, body) {
+    return ipcRenderer.invoke('orb:ball-mesh-request', { method, path, body })
+  },
   tccStatus() {
     return ipcRenderer.invoke('orb:tcc-status')
   },

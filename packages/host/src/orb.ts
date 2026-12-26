@@ -2103,7 +2103,7 @@ export class OrbRuntime {
   }
 
   /** Ask the helper to open the interconnect window when the floating ball is enabled and connected. */
-  openMeshWindow(view?: 'audit'): boolean {
+  openMeshWindow(view?: 'audit' | 'memory'): boolean {
     if (!this.store.ballEnabled() || this.sockets.size === 0) return false
     this.broadcast(view === undefined ? { type: 'open-mesh' } : { type: 'open-mesh', view })
     return true

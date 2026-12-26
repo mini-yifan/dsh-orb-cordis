@@ -125,7 +125,7 @@ let meshWin: BrowserWindow | undefined
  */
 type MeshOpenRequest =
   | { readonly nodeId: string; readonly sessionId: string }
-  | { readonly view: 'audit' }
+  | { readonly view: 'audit' | 'memory' }
 
 let meshOpenTarget: MeshOpenRequest | undefined
 let tccWait: ((status: unknown) => void) | undefined
@@ -421,6 +421,16 @@ ipcMain.on('orb:mesh-open-settings', (event) => {
   write({ type: 'open-settings', section: 'orb-mesh' })
 })
 
+ipcMain.handle('orb:ball-mesh-request', async (event, payload) => {
+  if (!fromBall(event)) return { ok: false, status: 403, body: { error: 'forbidden' } }
+  const request = readMeshRequest(payload)
+  if (request === undefined) return { ok: false, status: 400, body: { error: 'invalid-request' } }
+  if (!request.path.startsWith('/memory/') && !request.path.startsWith('/backup/')) {
+    return { ok: false, status: 403, body: { error: 'forbidden' } }
+  }
+  return meshRequest(request)
+})
+
 ipcMain.handle('orb:tcc-status', (event) => {
   if (!fromBall(event)) return tccUnavailable()
   return askTcc({ type: 'tcc' })
@@ -621,7 +631,7 @@ function connect(attempt: number): void {
 }
 
 function readMeshOpenTarget(record: Record<string, unknown>): MeshOpenRequest | undefined {
-  if (record.view === 'audit') return { view: 'audit' }
+  if (record.view === 'audit' || record.view === 'memory') return { view: record.view }
   if (typeof record.nodeId !== 'string' || typeof record.sessionId !== 'string') return undefined
   if (record.nodeId === '' || record.sessionId === '' || record.nodeId.length > 80 || record.sessionId.length > 80) return undefined
   return { nodeId: record.nodeId, sessionId: record.sessionId }
@@ -1215,10 +1225,11 @@ interface MeshWireResponse {
 }
 
 /** Paths the Mesh page may reach. This mirrors the host's `/.dsh-orb/mesh/*` surface. */
-const MESH_PATH = /^\/(?:status|nodes|tree|events|interactions|tasks|prefs|pair|unpair|name|audit)$|^\/sessions\/[^/]{1,200}\/create$|^\/sessions\/[^/]{1,200}\/[^/]{1,200}\/(?:page|stream|prompt|cancel)$|^\/interactions\/[^/]{1,200}\/answer$/
+const MESH_PATH = /^\/(?:status|nodes|tree|events|interactions|tasks|prefs|pair|unpair|name|audit|memory\/status|memory\/prefs|memory\/incognito|memory\/items|memory\/sync|backup\/status|backup\/prefs|backup\/files)$|^\/memory\/items\/(?:episode|fact)\/[^/]{1,200}$|^\/sessions\/[^/]{1,200}\/create$|^\/sessions\/[^/]{1,200}\/[^/]{1,200}\/(?:page|stream|prompt|cancel)$|^\/interactions\/[^/]{1,200}\/answer$/
 
 /** `/audit` filters: direction, peerNodeId and limit. Everything else stays on the old `since` form. */
 const AUDIT_QUERY = /^(?:direction=(?:all|outbound|inbound))(?:&peerNodeId=[A-Za-z0-9._:-]{1,120})?(?:&limit=\d{1,4})?$/
+const MEMORY_QUERY = /^(?:(?:q|kind|nodeId|limit|deleteBackup)=[^&]{0,200})(?:&(?:q|kind|nodeId|limit|deleteBackup)=[^&]{0,200})*$/
 
 const MAX_MESH_RESPONSE_BYTES = 8 * 1024 * 1024
 
@@ -1232,7 +1243,8 @@ function readMeshRequest(value: unknown): MeshRequest | undefined {
   const path = parts[0] ?? ''
   const query = parts[1] ?? ''
   if (query !== '' && !/^since=\d{1,12}$/.test(query)
-    && !(path === '/audit' && AUDIT_QUERY.test(query))) return undefined
+    && !(path === '/audit' && AUDIT_QUERY.test(query))
+    && !(path.startsWith('/memory/items') && MEMORY_QUERY.test(query))) return undefined
   if (!MESH_PATH.test(path)) return undefined
   if (record.body === undefined) return { method: record.method, path: query === '' ? path : `${path}?${query}` }
   if (record.method === 'GET') return undefined

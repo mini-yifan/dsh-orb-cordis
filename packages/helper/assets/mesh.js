@@ -78,6 +78,18 @@ const els = {
   auditFilters: document.getElementById('mesh-audit-filters'),
   auditList: document.getElementById('mesh-audit-list'),
   auditEmpty: document.getElementById('mesh-audit-empty'),
+  memoryToggle: document.getElementById('mesh-memory-toggle'),
+  memorySection: document.getElementById('mesh-memory'),
+  memorySync: document.getElementById('mesh-memory-sync'),
+  memoryAdd: document.getElementById('mesh-memory-add'),
+  memorySearch: document.getElementById('mesh-memory-search'),
+  memoryFilters: document.getElementById('mesh-memory-filters'),
+  memoryForm: document.getElementById('mesh-memory-form'),
+  memoryCategory: document.getElementById('mesh-memory-category'),
+  memoryContent: document.getElementById('mesh-memory-content'),
+  memoryCancel: document.getElementById('mesh-memory-cancel'),
+  memoryList: document.getElementById('mesh-memory-list'),
+  memoryEmpty: document.getElementById('mesh-memory-empty'),
 }
 
 let toastTimer
@@ -402,14 +414,23 @@ async function liveLoop(token, key, session) {
  */
 function readOpenView(payload) {
   if (payload === null || typeof payload !== 'object') return null
-  return payload.view === 'audit' ? 'audit' : null
+  if (payload.view === 'audit') return 'audit'
+  if (payload.view === 'memory') return 'memory'
+  return null
 }
 
 function applyOpenView(view) {
-  if (view !== 'audit') return
-  state.auditView = true
-  render()
-  void loadAudit()
+  if (view === 'audit') {
+    state.memoryView = false
+    state.auditView = true
+    render()
+    void loadAudit()
+  } else if (view === 'memory') {
+    state.auditView = false
+    state.memoryView = true
+    render()
+    void loadMemories()
+  }
 }
 
 function readOpenTarget(payload) {
@@ -632,6 +653,7 @@ function renderAudit() {
   document.body.classList.toggle('audit-view', state.auditView)
   els.auditSection.hidden = !state.auditView
   els.auditToggle.classList.toggle('is-active', state.auditView)
+  if (typeof renderMemory === 'function') renderMemory()
   if (!state.auditView) return
   const kindLabel = (entry) => (AUDIT_KIND_LABELS[entry.kind] ?? (() => entry.kind))()
   for (const button of els.auditFilters.querySelectorAll('button')) {
@@ -1096,14 +1118,142 @@ if (typeof api?.onOpenSession === 'function') api.onOpenSession((target) => {
   applyOpenView(readOpenView(target))
   void applyOpenTarget(target)
 })
+let memoryKind = 'all'
+let memoryItems = []
+let editingMemory = null
+
+async function loadMemories() {
+  try {
+    const q = encodeURIComponent((els.memorySearch?.value ?? '').trim())
+    const res = await request('GET', `/memory/items?kind=${memoryKind}&q=${q}&limit=80`)
+    memoryItems = Array.isArray(res?.items) ? res.items : []
+    renderMemory()
+  } catch (error) {
+    toast(errorText(error))
+  }
+}
+
+function renderMemory() {
+  const open = state.memoryView === true
+  document.body.classList.toggle('memory-view', open)
+  if (els.memorySection) els.memorySection.hidden = !open
+  if (els.memoryToggle) els.memoryToggle.classList.toggle('is-active', open)
+  if (!open || !els.memoryList) return
+  for (const btn of els.memoryFilters.querySelectorAll('button')) {
+    btn.classList.toggle('is-active', btn.dataset.kind === memoryKind)
+  }
+  els.memoryList.replaceChildren()
+  els.memoryEmpty.hidden = memoryItems.length > 0
+  for (const item of memoryItems) {
+    const card = element('div', 'mesh-mem-card')
+    card.setAttribute('role', 'listitem')
+    const head = element('div', 'mesh-audit-row')
+    head.append(
+      element('span', 'mesh-mem-badge', item.originDeviceName || item.originNodeId || ''),
+      element('span', 'mesh-mem-badge', item.kind === 'episode' ? t('做过的事', 'Episode') : t('长期偏好', 'Fact')),
+      element('span', 'mesh-audit-time', new Date(item.updatedAt || Date.now()).toLocaleString(zh() ? 'zh-CN' : 'en')),
+    )
+    const bodyText = item.kind === 'episode' ? `${item.title || ''} — ${item.summary || ''}` : String(item.content || '')
+    const body = element('div', 'mesh-audit-purpose', bodyText)
+    card.append(head, body)
+    if (item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.length > 0) {
+      const filesRow = element('div', 'mesh-audit-row')
+      for (const art of item.artifacts) {
+        const backed = art.backup && art.backup.deviceName
+        const badge = element('span', backed ? 'mesh-mem-badge is-backed' : 'mesh-mem-badge',
+          backed ? `✓ ${art.fileName} (${t('已备份至', 'Backed up to')} ${art.backup.deviceName})` : `${art.fileName} (${t('未备份', 'Not backed up')})`)
+        filesRow.append(badge)
+      }
+      card.append(filesRow)
+    }
+    const actions = element('div', 'mesh-mem-actions')
+    const editBtn = element('button', '', t('编辑', 'Edit'))
+    editBtn.title = t('修改这条记忆内容并同步到其他设备', 'Edit and sync to all devices')
+    editBtn.addEventListener('click', () => {
+      editingMemory = item
+      els.memoryForm.hidden = false
+      els.memoryCategory.hidden = item.kind !== 'fact'
+      if (item.kind === 'fact') els.memoryCategory.value = item.category || 'note'
+      els.memoryContent.value = item.kind === 'episode' ? (item.summary || '') : (item.content || '')
+      els.memoryContent.focus()
+    })
+    const delBtn = element('button', 'mesh-danger', t('忘掉', 'Forget'))
+    delBtn.title = t('从所有已互联设备永久删除这条记忆（不会复活）', 'Permanently delete across all devices')
+    delBtn.addEventListener('click', async () => {
+      const hasBackup = item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.some(a => a.backup)
+      const deleteBackup = hasBackup ? window.confirm(t('是否同时删除备份设备上的对应文件副本？（点「取消」则仅忘掉记忆，保留文件）', 'Also delete linked backup copies on the backup device?')) : false
+      await request('DELETE', `/memory/items/${item.kind}/${encodeURIComponent(item.id)}?deleteBackup=${deleteBackup}`)
+      toast(t('已忘掉并同步删除', 'Forgotten across devices'))
+      void loadMemories()
+    })
+    actions.append(editBtn, delBtn)
+    card.append(actions)
+    els.memoryList.append(card)
+  }
+}
+
 els.refresh.addEventListener('click', () => {
-  if (state.auditView) void loadAudit()
+  if (state.memoryView) void loadMemories()
+  else if (state.auditView) void loadAudit()
   else void load()
 })
 els.auditToggle.addEventListener('click', () => {
   state.auditView = !state.auditView
+  if (state.auditView) state.memoryView = false
   render()
   if (state.auditView) void loadAudit()
+})
+els.memoryToggle?.addEventListener('click', () => {
+  state.memoryView = !state.memoryView
+  if (state.memoryView) state.auditView = false
+  render()
+  if (state.memoryView) void loadMemories()
+})
+els.memorySync?.addEventListener('click', async () => {
+  try {
+    const res = await request('POST', '/memory/sync')
+    toast(t(`同步完成：对账 ${res?.peersSynced ?? 0} 台在线设备`, `Synced with ${res?.peersSynced ?? 0} online devices`))
+    void loadMemories()
+  } catch (error) {
+    toast(errorText(error))
+  }
+})
+els.memoryAdd?.addEventListener('click', () => {
+  editingMemory = null
+  els.memoryForm.hidden = false
+  els.memoryCategory.hidden = false
+  els.memoryContent.value = ''
+  els.memoryContent.focus()
+})
+els.memoryCancel?.addEventListener('click', () => {
+  editingMemory = null
+  els.memoryForm.hidden = true
+})
+els.memoryForm?.addEventListener('submit', async (event) => {
+  event.preventDefault()
+  const val = els.memoryContent.value.trim()
+  if (!val) return
+  try {
+    if (editingMemory) {
+      await request('PUT', `/memory/items/${editingMemory.kind}/${encodeURIComponent(editingMemory.id)}`,
+        editingMemory.kind === 'episode' ? { summary: val } : { content: val, category: els.memoryCategory.value })
+    } else {
+      await request('POST', '/memory/items', { content: val, category: els.memoryCategory.value })
+    }
+    editingMemory = null
+    els.memoryForm.hidden = true
+    toast(t('已保存并同步', 'Saved and synced'))
+    void loadMemories()
+  } catch (error) {
+    toast(errorText(error))
+  }
+})
+els.memorySearch?.addEventListener('input', () => { void loadMemories() })
+els.memoryFilters?.addEventListener('click', (event) => {
+  const button = event.target instanceof Element ? event.target.closest('button[data-kind]') : null
+  if (!button) return
+  memoryKind = button.dataset.kind ?? 'all'
+  void loadMemories()
 })
 els.auditFilters.addEventListener('click', (event) => {
   const button = event.target instanceof Element ? event.target.closest('button[data-direction]') : null

@@ -60,6 +60,7 @@
     "./mesh/device-agent": "./dist/mesh/device-agent.mjs",
     "./mesh/return-files": "./dist/mesh/return-files.mjs",
     "./mesh/remote-direct-tools": "./dist/mesh/remote-direct-tools.mjs",
+    "./mesh/memory-tools": "./dist/mesh/memory-tools.mjs",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
