@@ -1,7 +1,21 @@
 // Interconnect window. The page only draws: every read and write goes through the
 // preload bridge, which forwards to orb-host's `/.dsh-orb/mesh/*` adapter.
 
-import { CHEVRON_DOWN, CHEVRON_UP, FOLDER, PLUS, icon } from './icons.js'
+import {
+  ARROW_LEFT,
+  AUDIT_ICON,
+  CHEVRON_DOWN,
+  CHEVRON_UP,
+  DEVICES_ICON,
+  FOLDER,
+  MEMORY_ICON,
+  MESH_ICON,
+  PLUS,
+  REFRESH,
+  SEARCH,
+  SETTINGS,
+  icon,
+} from './icons.js'
 import { renderMarkdownFragment } from './markdown.js'
 import {
   attachmentsForSession,
@@ -39,17 +53,21 @@ const state = {
   creatingWorkspaceKey: null,
   /** Bookmark click target waiting until the tree contains that Session. */
   pendingOpen: null,
-  /** Access-log view state (FR-5). */
+  /** Access-log / Super Memory view state. */
   auditView: false,
+  memoryView: false,
   auditDirection: 'all',
   audit: [],
   auditTotal: 0,
 }
 
 const els = {
+  home: document.getElementById('mesh-home'),
+  brandIcon: document.getElementById('mesh-brand-icon'),
   title: document.getElementById('mesh-title'),
   summary: document.getElementById('mesh-summary'),
   dot: document.getElementById('mesh-dot'),
+  devicesTab: document.getElementById('mesh-devices-tab'),
   refresh: document.getElementById('mesh-refresh'),
   settings: document.getElementById('mesh-settings'),
   stopAll: document.getElementById('mesh-stop-all'),
@@ -72,24 +90,37 @@ const els = {
   toast: document.getElementById('mesh-toast'),
   auditToggle: document.getElementById('mesh-audit-toggle'),
   auditSection: document.getElementById('mesh-audit'),
+  auditIcon: document.getElementById('mesh-audit-icon'),
   auditTitle: document.getElementById('mesh-audit-title'),
   auditSubtitle: document.getElementById('mesh-audit-subtitle'),
+  auditTipBtn: document.getElementById('mesh-audit-tip-btn'),
+  auditCount: document.getElementById('mesh-audit-count'),
+  auditBack: document.getElementById('mesh-audit-back'),
   auditClear: document.getElementById('mesh-audit-clear'),
   auditFilters: document.getElementById('mesh-audit-filters'),
   auditList: document.getElementById('mesh-audit-list'),
   auditEmpty: document.getElementById('mesh-audit-empty'),
   memoryToggle: document.getElementById('mesh-memory-toggle'),
   memorySection: document.getElementById('mesh-memory'),
+  memoryIcon: document.getElementById('mesh-memory-icon'),
+  memoryTitle: document.getElementById('mesh-memory-title'),
+  memorySubtitle: document.getElementById('mesh-memory-subtitle'),
+  memoryTipBtn: document.getElementById('mesh-memory-tip-btn'),
+  memoryCount: document.getElementById('mesh-memory-count'),
+  memoryBack: document.getElementById('mesh-memory-back'),
   memorySync: document.getElementById('mesh-memory-sync'),
   memoryAdd: document.getElementById('mesh-memory-add'),
+  memorySearchIcon: document.getElementById('mesh-memory-search-icon'),
   memorySearch: document.getElementById('mesh-memory-search'),
   memoryFilters: document.getElementById('mesh-memory-filters'),
   memoryForm: document.getElementById('mesh-memory-form'),
+  memoryFormTitle: document.getElementById('mesh-memory-form-title'),
   memoryCategory: document.getElementById('mesh-memory-category'),
   memoryContent: document.getElementById('mesh-memory-content'),
   memoryCancel: document.getElementById('mesh-memory-cancel'),
   memoryList: document.getElementById('mesh-memory-list'),
   memoryEmpty: document.getElementById('mesh-memory-empty'),
+  memoryEmptyText: document.getElementById('mesh-memory-empty-text'),
 }
 
 let toastTimer
@@ -414,22 +445,23 @@ async function liveLoop(token, key, session) {
  */
 function readOpenView(payload) {
   if (payload === null || typeof payload !== 'object') return null
-  if (payload.view === 'audit') return 'audit'
-  if (payload.view === 'memory') return 'memory'
+  if (payload.view === 'devices' || payload.view === 'audit' || payload.view === 'memory') return payload.view
   return null
 }
 
+function setView(nextView) {
+  closeAllTips()
+  const target = nextView === 'audit' || nextView === 'memory' ? nextView : 'devices'
+  state.auditView = target === 'audit'
+  state.memoryView = target === 'memory'
+  render()
+  if (target === 'audit') void loadAudit()
+  else if (target === 'memory') void loadMemories()
+}
+
 function applyOpenView(view) {
-  if (view === 'audit') {
-    state.memoryView = false
-    state.auditView = true
-    render()
-    void loadAudit()
-  } else if (view === 'memory') {
-    state.auditView = false
-    state.memoryView = true
-    render()
-    void loadMemories()
+  if (view === 'devices' || view === 'audit' || view === 'memory') {
+    setView(view)
   }
 }
 
@@ -445,8 +477,9 @@ function readOpenTarget(payload) {
 async function applyOpenTarget(payload) {
   const target = readOpenTarget(payload)
   if (target === null) return
-  if (state.auditView) {
+  if (state.auditView || state.memoryView) {
     state.auditView = false
+    state.memoryView = false
     render()
   }
   if (state.busy) {
@@ -653,8 +686,17 @@ function renderAudit() {
   document.body.classList.toggle('audit-view', state.auditView)
   els.auditSection.hidden = !state.auditView
   els.auditToggle.classList.toggle('is-active', state.auditView)
+  els.auditToggle.setAttribute('aria-selected', state.auditView ? 'true' : 'false')
+  if (els.devicesTab) {
+    const devicesActive = !state.auditView && !state.memoryView
+    els.devicesTab.classList.toggle('is-active', devicesActive)
+    els.devicesTab.setAttribute('aria-selected', devicesActive ? 'true' : 'false')
+  }
   if (typeof renderMemory === 'function') renderMemory()
   if (!state.auditView) return
+  if (els.auditCount) {
+    els.auditCount.textContent = t(`${state.audit.length} 条`, `${state.audit.length}`)
+  }
   const kindLabel = (entry) => (AUDIT_KIND_LABELS[entry.kind] ?? (() => entry.kind))()
   for (const button of els.auditFilters.querySelectorAll('button')) {
     button.classList.toggle('is-active', button.dataset.direction === state.auditDirection)
@@ -664,34 +706,83 @@ function renderAudit() {
   for (const entry of state.audit) {
     const card = element('div', 'mesh-audit-item')
     card.setAttribute('role', 'listitem')
-    const row = element('div', 'mesh-audit-row')
+    const head = element('div', 'mesh-audit-row')
+    const isOutbound = entry.direction === 'outbound'
+    const direction = element(
+      'span',
+      `mesh-audit-direction ${isOutbound ? 'is-outbound' : 'is-inbound'}`,
+      isOutbound
+        ? `→ ${entry.peerDeviceName ?? t('其他设备', 'Peer')}`
+        : `← ${entry.peerDeviceName ?? t('其他设备', 'Peer')}`,
+    )
+    const action = element('span', 'mesh-mem-badge', `${kindLabel(entry)} · ${entry.action ?? ''}`)
+    const ok = entry.outcome === 'ok' || !entry.outcome
+    const result = element(
+      'span',
+      `mesh-audit-result ${ok ? 'is-ok' : 'is-err'}`,
+      `${auditOutcomeLabel(entry)}${entry.errorCode ? ` (${entry.errorCode})` : ''}`,
+    )
     const time = element('span', 'mesh-audit-time', new Date(entry.timestamp).toLocaleString(zh() ? 'zh-CN' : 'en'))
-    const direction = element('span', 'mesh-audit-direction', entry.direction === 'outbound'
-      ? t('本机访问其他设备', 'Outbound')
-      : t('其他设备访问本机', 'Inbound'))
-    const purpose = element('span', 'mesh-audit-purpose', String(entry.purpose ?? ''))
-    row.append(time, direction, purpose)
-    const meta = element('div', 'mesh-audit-row')
-    const device = element('span', '', entry.direction === 'outbound'
-      ? `→ ${entry.peerDeviceName ?? ''}` : `← ${entry.peerDeviceName ?? ''}`)
-    const action = element('span', '', `${kindLabel(entry)} · ${entry.action ?? ''}`)
-    const result = element('span', 'mesh-audit-result',
-      `${auditOutcomeLabel(entry)}${entry.errorCode ? ` (${entry.errorCode})` : ''}`)
-    meta.append(device, action, result)
-    const target = element('div', 'mesh-audit-target', String(entry.targetSummary ?? ''))
-    card.append(row, meta, target)
+    head.append(direction, action, result, time)
+    const purpose = element('div', 'mesh-audit-purpose-line', String(entry.purpose ?? ''))
+    const targetText = String(entry.targetSummary ?? '').trim()
+    card.append(head, purpose)
+    if (targetText !== '') card.append(element('div', 'mesh-audit-target', targetText))
     els.auditList.append(card)
   }
+}
+
+function setLabeledButton(button, svgMarkup, labelText, iconSize = 13) {
+  if (!button) return
+  button.replaceChildren(icon(svgMarkup, iconSize), element('span', undefined, labelText))
 }
 
 function renderChrome() {
   document.documentElement.lang = zh() ? 'zh' : 'en'
   document.title = t('互联', 'Interconnect')
+  if (els.brandIcon && els.brandIcon.childElementCount === 0) els.brandIcon.append(icon(MESH_ICON, 16))
+  if (els.memoryIcon && els.memoryIcon.childElementCount === 0) els.memoryIcon.append(icon(MEMORY_ICON, 20))
+  if (els.auditIcon && els.auditIcon.childElementCount === 0) els.auditIcon.append(icon(AUDIT_ICON, 20))
+  if (els.memorySearchIcon && els.memorySearchIcon.childElementCount === 0) els.memorySearchIcon.append(icon(SEARCH, 14))
   els.title.textContent = t('互联', 'Interconnect')
-  els.refresh.textContent = t('刷新', 'Refresh')
-  els.auditToggle.textContent = t('访问记录', 'Access log')
-  els.settings.textContent = t('设置', 'Settings')
+  if (els.home) els.home.title = t('返回设备会话', 'Back to devices')
+  setLabeledButton(els.devicesTab, DEVICES_ICON, t('设备会话', 'Devices'), 13)
+  setLabeledButton(els.memoryToggle, MEMORY_ICON, t('超级记忆', 'Super Memory'), 13)
+  setLabeledButton(els.auditToggle, AUDIT_ICON, t('访问记录', 'Access log'), 13)
+  setLabeledButton(els.refresh, REFRESH, t('刷新', 'Refresh'), 13)
+  setLabeledButton(els.settings, SETTINGS, t('设置', 'Settings'), 13)
   els.stopAll.textContent = t('停止所有远程任务', 'Stop all remote tasks')
+  setLabeledButton(els.memoryBack, ARROW_LEFT, t('返回设备会话', 'Back to devices'), 12)
+  setLabeledButton(els.auditBack, ARROW_LEFT, t('返回设备会话', 'Back to devices'), 12)
+  if (els.memoryTitle) els.memoryTitle.textContent = t('跨端超级记忆', 'Cross-device Super Memory')
+  if (els.memorySubtitle) {
+    els.memorySubtitle.textContent = t(
+      '只同步悬浮球模式（含后台子 Agent）的工作记录与偏好；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。',
+      'Only syncs floating-orb work (including sub-agents) and preferences; zero server storage by default. Forgetting on any device permanently deletes everywhere.',
+    )
+  }
+  if (els.memorySync) els.memorySync.textContent = t('立即同步', 'Sync now')
+  if (els.memoryAdd) els.memoryAdd.textContent = t('记一条', 'Add memory')
+  if (els.memorySearch) els.memorySearch.placeholder = t('搜索标题、摘要、文件名或关键词…', 'Search title, summary, filename, or keyword…')
+  if (els.memoryCancel) els.memoryCancel.textContent = t('取消', 'Cancel')
+  if (els.memoryEmptyText) {
+    els.memoryEmptyText.textContent = t(
+      '暂无跨端超级记忆。在悬浮球模式下做完任务后会自动提炼同步到这里。',
+      'No Super Memories yet. Completed floating-orb tasks are automatically distilled and synced here.',
+    )
+  }
+  if (els.memoryFilters) {
+    const memLabels = { all: t('全部', 'All'), episode: t('做过的事', 'Episodes'), fact: t('长期偏好', 'Preferences') }
+    for (const button of els.memoryFilters.querySelectorAll('button')) {
+      button.textContent = memLabels[button.dataset.kind] ?? button.dataset.kind
+    }
+  }
+  if (els.memoryCategory) {
+    const catLabels = { note: t('备忘', 'Note'), preference: t('偏好', 'Preference'), project: t('项目', 'Project'), profile: t('个人', 'Profile') }
+    for (const opt of els.memoryCategory.querySelectorAll('option')) {
+      opt.textContent = catLabels[opt.value] ?? opt.value
+    }
+  }
   els.auditTitle.textContent = t('互联访问记录', 'Interconnect access log')
   els.auditSubtitle.textContent = t('只记录时间、设备、任务目的、操作与结果，不保存文件内容。',
     'Only time, devices, task purpose, operation and result are stored — never file contents.')
@@ -713,15 +804,18 @@ function renderTop() {
     const failed = !state.busy && state.error !== ''
     els.summary.textContent = failed
       ? t('无法连接本机互联服务', 'Could not connect to the local interconnect service')
-      : t('正在连接本机互联服务…', 'Connecting to the local interconnect service…')
+      : t('正在连接…', 'Connecting…')
+    els.summary.title = ''
     els.dot.className = failed ? 'mesh-dot is-offline' : 'mesh-dot'
   } else if (status.paired !== true) {
     els.summary.textContent = t('未加入互联', 'Not paired')
+    els.summary.title = ''
     els.dot.className = 'mesh-dot is-unpaired'
   } else {
     const node = status.node ?? {}
     const server = status.server ?? {}
-    els.summary.textContent = `${t('本机', 'This device')}：${node.name ?? '—'} · ${server.url ?? '—'} · ${t('已连接', 'Connected')} ${status.peersOnline ?? 0}/${status.peersTotal ?? 0}`
+    els.summary.textContent = `${node.name ?? '—'} · ${t('已连接', 'Online')} ${status.peersOnline ?? 0}/${status.peersTotal ?? 0}`
+    els.summary.title = `${t('本机', 'This device')}：${node.name ?? '—'} · ${server.url ?? '—'}`
     els.dot.className = `mesh-dot ${status.connection === 'connected' ? 'is-online' : 'is-offline'}`
   }
   const sessions = peerTreeNow().sessions.filter((session) => isTaskSession(session) && canControlSession(session))
@@ -1122,6 +1216,37 @@ let memoryKind = 'all'
 let memoryItems = []
 let editingMemory = null
 
+const MEMORY_CATEGORY_LABELS = {
+  note: () => t('备忘', 'Note'),
+  preference: () => t('偏好', 'Preference'),
+  project: () => t('项目', 'Project'),
+  profile: () => t('个人', 'Profile'),
+}
+
+function closeAllTips() {
+  for (const wrap of document.querySelectorAll('.mesh-tip-wrap.is-open')) {
+    wrap.classList.remove('is-open')
+    const btn = wrap.querySelector('.mesh-tip-btn')
+    if (btn) btn.setAttribute('aria-expanded', 'false')
+  }
+}
+
+function wireTipButton(button) {
+  if (!button) return
+  button.addEventListener('click', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const wrap = button.closest('.mesh-tip-wrap')
+    if (!wrap) return
+    const willOpen = !wrap.classList.contains('is-open')
+    closeAllTips()
+    if (willOpen) {
+      wrap.classList.add('is-open')
+      button.setAttribute('aria-expanded', 'true')
+    }
+  })
+}
+
 async function loadMemories() {
   try {
     const q = encodeURIComponent((els.memorySearch?.value ?? '').trim())
@@ -1137,8 +1262,14 @@ function renderMemory() {
   const open = state.memoryView === true
   document.body.classList.toggle('memory-view', open)
   if (els.memorySection) els.memorySection.hidden = !open
-  if (els.memoryToggle) els.memoryToggle.classList.toggle('is-active', open)
+  if (els.memoryToggle) {
+    els.memoryToggle.classList.toggle('is-active', open)
+    els.memoryToggle.setAttribute('aria-selected', open ? 'true' : 'false')
+  }
   if (!open || !els.memoryList) return
+  if (els.memoryCount) {
+    els.memoryCount.textContent = t(`${memoryItems.length} 条`, `${memoryItems.length}`)
+  }
   for (const btn of els.memoryFilters.querySelectorAll('button')) {
     btn.classList.toggle('is-active', btn.dataset.kind === memoryKind)
   }
@@ -1147,24 +1278,48 @@ function renderMemory() {
   for (const item of memoryItems) {
     const card = element('div', 'mesh-mem-card')
     card.setAttribute('role', 'listitem')
-    const head = element('div', 'mesh-audit-row')
+    const head = element('div', 'mesh-mem-card-head')
     head.append(
-      element('span', 'mesh-mem-badge', item.originDeviceName || item.originNodeId || ''),
-      element('span', 'mesh-mem-badge', item.kind === 'episode' ? t('做过的事', 'Episode') : t('长期偏好', 'Fact')),
-      element('span', 'mesh-audit-time', new Date(item.updatedAt || Date.now()).toLocaleString(zh() ? 'zh-CN' : 'en')),
+      element('span', 'mesh-mem-badge is-device', item.originDeviceName || item.originNodeId || t('本机', 'Local')),
+      element(
+        'span',
+        `mesh-mem-badge ${item.kind === 'episode' ? 'is-episode' : 'is-fact'}`,
+        item.kind === 'episode' ? t('做过的事', 'Episode') : t('长期偏好', 'Preference'),
+      ),
     )
-    const bodyText = item.kind === 'episode' ? `${item.title || ''} — ${item.summary || ''}` : String(item.content || '')
-    const body = element('div', 'mesh-audit-purpose', bodyText)
-    card.append(head, body)
-    if (item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.length > 0) {
-      const filesRow = element('div', 'mesh-audit-row')
-      for (const art of item.artifacts) {
-        const backed = art.backup && art.backup.deviceName
-        const badge = element('span', backed ? 'mesh-mem-badge is-backed' : 'mesh-mem-badge',
-          backed ? `✓ ${art.fileName} (${t('已备份至', 'Backed up to')} ${art.backup.deviceName})` : `${art.fileName} (${t('未备份', 'Not backed up')})`)
-        filesRow.append(badge)
+    if (item.kind === 'fact' && typeof item.category === 'string' && item.category !== '') {
+      const catLabel = (MEMORY_CATEGORY_LABELS[item.category] ?? (() => item.category))()
+      head.append(element('span', 'mesh-mem-badge', catLabel))
+    }
+    head.append(element('span', 'mesh-mem-time', new Date(item.updatedAt || Date.now()).toLocaleString(zh() ? 'zh-CN' : 'en')))
+    card.append(head)
+    if (item.kind === 'episode') {
+      const titleText = String(item.title ?? '').trim()
+      const summaryText = String(item.summary ?? '').trim()
+      if (titleText !== '') card.append(element('h3', 'mesh-mem-title', titleText))
+      if (summaryText !== '') card.append(element('p', 'mesh-mem-summary', summaryText))
+      if (Array.isArray(item.tags) && item.tags.length > 0) {
+        const tagsRow = element('div', 'mesh-mem-tags')
+        for (const tag of item.tags) {
+          if (typeof tag === 'string' && tag.trim() !== '') tagsRow.append(element('span', 'mesh-mem-tag', tag.trim()))
+        }
+        if (tagsRow.childElementCount > 0) card.append(tagsRow)
       }
-      card.append(filesRow)
+      if (Array.isArray(item.artifacts) && item.artifacts.length > 0) {
+        const filesRow = element('div', 'mesh-mem-files')
+        for (const art of item.artifacts) {
+          const backed = art.backup && art.backup.deviceName
+          const badge = element(
+            'span',
+            backed ? 'mesh-mem-badge is-backed' : 'mesh-mem-badge',
+            backed ? `✓ ${art.fileName} (${t('已备份至', 'Backed up to')} ${art.backup.deviceName})` : `${art.fileName} (${t('未备份', 'Not backed up')})`,
+          )
+          filesRow.append(badge)
+        }
+        card.append(filesRow)
+      }
+    } else {
+      card.append(element('p', 'mesh-mem-summary', String(item.content || '')))
     }
     const actions = element('div', 'mesh-mem-actions')
     const editBtn = element('button', '', t('编辑', 'Edit'))
@@ -1172,6 +1327,11 @@ function renderMemory() {
     editBtn.addEventListener('click', () => {
       editingMemory = item
       els.memoryForm.hidden = false
+      if (els.memoryFormTitle) {
+        els.memoryFormTitle.textContent = item.kind === 'episode'
+          ? t('编辑工作记录摘要', 'Edit episode summary')
+          : t('编辑长期偏好', 'Edit preference')
+      }
       els.memoryCategory.hidden = item.kind !== 'fact'
       if (item.kind === 'fact') els.memoryCategory.value = item.category || 'note'
       els.memoryContent.value = item.kind === 'episode' ? (item.summary || '') : (item.content || '')
@@ -1180,7 +1340,7 @@ function renderMemory() {
     const delBtn = element('button', 'mesh-danger', t('忘掉', 'Forget'))
     delBtn.title = t('从所有已互联设备永久删除这条记忆（不会复活）', 'Permanently delete across all devices')
     delBtn.addEventListener('click', async () => {
-      const hasBackup = item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.some(a => a.backup)
+      const hasBackup = item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.some((a) => a.backup)
       const deleteBackup = hasBackup ? window.confirm(t('是否同时删除备份设备上的对应文件副本？（点「取消」则仅忘掉记忆，保留文件）', 'Also delete linked backup copies on the backup device?')) : false
       await request('DELETE', `/memory/items/${item.kind}/${encodeURIComponent(item.id)}?deleteBackup=${deleteBackup}`)
       toast(t('已忘掉并同步删除', 'Forgotten across devices'))
@@ -1192,23 +1352,24 @@ function renderMemory() {
   }
 }
 
+wireTipButton(els.memoryTipBtn)
+wireTipButton(els.auditTipBtn)
+document.addEventListener('mousedown', (event) => {
+  if (event.target instanceof Element && event.target.closest('.mesh-tip-wrap')) return
+  closeAllTips()
+})
+
 els.refresh.addEventListener('click', () => {
   if (state.memoryView) void loadMemories()
   else if (state.auditView) void loadAudit()
   else void load()
 })
-els.auditToggle.addEventListener('click', () => {
-  state.auditView = !state.auditView
-  if (state.auditView) state.memoryView = false
-  render()
-  if (state.auditView) void loadAudit()
-})
-els.memoryToggle?.addEventListener('click', () => {
-  state.memoryView = !state.memoryView
-  if (state.memoryView) state.auditView = false
-  render()
-  if (state.memoryView) void loadMemories()
-})
+els.home?.addEventListener('click', () => { setView('devices') })
+els.devicesTab?.addEventListener('click', () => { setView('devices') })
+els.memoryBack?.addEventListener('click', () => { setView('devices') })
+els.auditBack?.addEventListener('click', () => { setView('devices') })
+els.auditToggle.addEventListener('click', () => { setView('audit') })
+els.memoryToggle?.addEventListener('click', () => { setView('memory') })
 els.memorySync?.addEventListener('click', async () => {
   try {
     const res = await request('POST', '/memory/sync')
@@ -1221,6 +1382,7 @@ els.memorySync?.addEventListener('click', async () => {
 els.memoryAdd?.addEventListener('click', () => {
   editingMemory = null
   els.memoryForm.hidden = false
+  if (els.memoryFormTitle) els.memoryFormTitle.textContent = t('新增长期记忆', 'Add long-term memory')
   els.memoryCategory.hidden = false
   els.memoryContent.value = ''
   els.memoryContent.focus()
@@ -1300,6 +1462,7 @@ els.input.addEventListener('keydown', (event) => {
 })
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return
+  closeAllTips()
   if (document.activeElement === els.input) return
   const active = els.tree.querySelector('.mesh-session.is-active')
   if (active instanceof HTMLElement) active.focus()

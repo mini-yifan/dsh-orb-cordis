@@ -1807,7 +1807,7 @@ describe('settings section', () => {
     assert.equal(find(view, (node) => node.children?.includes('退出互联')).length, 1)
   })
 
-  it('shows explained Super Memory and Backup controls when paired and persists updates', async () => {
+  it('shows master-switched Super Memory and Backup controls with help tips and persists updates', async () => {
     const page = loadSection()
     const local = { nodeId: 'node-local', name: '书房 Mac', platform: 'darwin', online: true, hostDeviceId: 'h', clientDeviceId: 'c' }
     page.setMeshStatus({
@@ -1825,9 +1825,26 @@ describe('settings section', () => {
     view = page.renderMesh()
 
     assert.equal(find(view, (node) => node.children?.includes('服务器 0 落盘')).length, 1)
-    assert.equal(find(view, (node) => node.children?.includes('打开互联窗口浏览、搜索、修改或一端忘掉全端真删。')).length, 1)
+    assert.equal(find(view, (node) => node.props?.role === 'tooltip' && node.children?.includes('打开互联窗口浏览、搜索、修改或一端忘掉全端真删。')).length, 1)
 
-    const mailboxSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱（默认关闭）')[0]
+    // Backup starts OFF -> sub-controls stay collapsed like the Voice card.
+    assert.equal(find(view, (node) => node.type === 'select' && find(node, (c) => c.type === 'option' && c.props?.value === 'node-company').length === 1).length, 0)
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('保存备份设置')).length, 0)
+
+    // Help tip '?' button toggles aria-expanded and .is-open on its wrapper.
+    const tipBtn = find(view, (node) => node.type === 'button' && node.props?.className === 'dsh-orb-tip-btn' && node.props?.['aria-label'] === '查看「离线加密暂存信箱」说明')[0]
+    assert.ok(tipBtn)
+    assert.equal(tipBtn.props['aria-expanded'], 'false')
+    tipBtn.props.onClick()
+    view = page.renderMesh()
+    const tipBtnOpen = find(view, (node) => node.type === 'button' && node.props?.className === 'dsh-orb-tip-btn' && node.props?.['aria-label'] === '查看「离线加密暂存信箱」说明')[0]
+    assert.equal(tipBtnOpen.props['aria-expanded'], 'true')
+    assert.equal(find(view, (node) => String(node.props?.className).includes('dsh-orb-tip-wrap is-open')).length, 1)
+    tipBtnOpen.props.onClick()
+    view = page.renderMesh()
+    assert.equal(find(view, (node) => String(node.props?.className).includes('dsh-orb-tip-wrap is-open')).length, 0)
+
+    const mailboxSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱')[0]
     assert.ok(mailboxSwitch)
     assert.equal(mailboxSwitch.props['aria-checked'], 'false')
     mailboxSwitch.props.onClick()
@@ -1836,7 +1853,7 @@ describe('settings section', () => {
     const mailboxCall = page.calls.find((call) => call.path === '/.dsh-orb/mesh/memory/prefs')
     assert.deepEqual(JSON.parse(mailboxCall.options.body), { offlineMailboxEnabled: true })
     assert.equal(find(view, (node) => node.children?.includes('已开启密文信箱')).length, 1)
-    const mailboxSwitchOn = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱（默认关闭）')[0]
+    const mailboxSwitchOn = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱')[0]
     assert.equal(String(mailboxSwitchOn.props.className).includes('is-on'), true)
 
     const openMemoryBtn = find(view, (node) => node.type === 'button' && node.children?.includes('打开超级记忆本'))[0]
@@ -1854,11 +1871,28 @@ describe('settings section', () => {
     assert.equal(page.calls.some((call) => call.path === '/.dsh-orb/mesh/memory/sync' && call.options.method === 'POST'), true)
     assert.equal(find(view, (node) => node.children?.includes('已完成跨端记忆对账。')).length, 1)
 
+    // Master switch for Super Memory collapses all sub-controls when OFF and expands when ON.
+    const memMasterSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '开启跨端超级记忆')[0]
+    assert.ok(memMasterSwitch)
+    memMasterSwitch.props.onClick()
+    await settle()
+    view = page.renderMesh()
+    assert.equal(find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱').length, 0)
+    assert.equal(find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '文档轻摘要（Smart Peek）').length, 0)
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('打开超级记忆本')).length, 0)
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('立即同步记忆')).length, 0)
+    const memMasterSwitchOff = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '开启跨端超级记忆')[0]
+    memMasterSwitchOff.props.onClick()
+    await settle()
+    view = page.renderMesh()
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('打开超级记忆本')).length, 1)
+
     const backupSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '开启任务文件备份')[0]
     assert.ok(backupSwitch)
     backupSwitch.props.onClick()
     await settle()
     view = page.renderMesh()
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('保存备份设置')).length, 1)
     const backupSelect = find(view, (node) => node.type === 'select' && find(node, (c) => c.type === 'option' && c.props?.value === 'node-company').length === 1)[0]
     assert.ok(backupSelect)
     backupSelect.props.onChange({ target: { value: 'node-company' } })

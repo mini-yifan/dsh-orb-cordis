@@ -322,9 +322,11 @@ window.__ModuleLoader__.load({
         memoryTitle: '跨端超级记忆',
         memoryBadgeZero: '服务器 0 落盘',
         memoryBadgeMailbox: '已开启密文信箱',
+        memoryOffIntro: '打开总开关后，可配置离线加密信箱、文档轻摘要与记忆管理。',
+        memoryOnIntro: '悬浮球工作记录与偏好将在同账号设备间端到端加密同步。',
         memoryEnabled: '开启跨端超级记忆',
         memoryEnabledHint: '自动记录悬浮球模式（含后台子 Agent）做过的事和关键偏好，并通过端到端加密同步给同账号的其他在线设备；默认不在服务器保存任何记忆数据。',
-        memoryMailbox: '离线加密暂存信箱（默认关闭）',
+        memoryMailbox: '离线加密暂存信箱',
         memoryMailboxHint: '默认关闭（服务器严格 0 落盘）。如果没有 24 小时常开的电脑，打开此开关后，设备离线前会用本机群密钥把记忆加密成服务器无法解密的密文暂存，其他设备上线拉取后服务器立即物理删除（绝不存任何文件）。',
         memorySmartPeek: '文档轻摘要（Smart Peek）',
         memorySmartPeekHint: '主动备份 Word / PPT / PDF 等文档时，顺手提取标题和简短主题写进记忆，方便出门后在手机上用关键词直接找到它。',
@@ -334,6 +336,9 @@ window.__ModuleLoader__.load({
         memorySynced: '已完成跨端记忆对账。',
         memoryStats: '已记录 {episodes} 条工作事件 · {facts} 条长期偏好',
         backupTitle: '记忆驱动的文件备份',
+        backupOffIntro: '打开总开关后，可指定备份设备、本机接收目录与空间配额。',
+        backupTargetSummary: '备份目标：{name}',
+        backupTargetUnset: '未指定备份设备',
         backupEnabled: '开启任务文件备份',
         backupEnabledHint: '当悬浮球/子 Agent 改完文件，或你通过语音、打字、小卫星球圈选指定文件备份时，自动高速加密备份到下方指定的备份设备；原电脑离线后，手机可依据记忆精准调度备份机继续编辑。',
         backupTarget: '指定备份设备',
@@ -342,10 +347,14 @@ window.__ModuleLoader__.load({
         backupDir: '本机备份接收目录',
         backupDirHint: '当本机被其他设备选为备份机时，接收到的备份文件会落盘到此目录；支持直连优先、并行高速传输、改后增量秒传与断点续传。',
         backupMaxFile: '单文件上限（MB）',
+        backupMaxFileHint: '单次自动备份或跨端直传允许的最大文件体积（1–500 MB）。',
         backupQuota: '本机备份空间配额（GB）',
+        backupQuotaHint: '当本机作为备份接收机时，本地备份目录可使用的最大磁盘空间。',
         backupSave: '保存备份设置',
         backupSaved: '备份设置已保存。',
         backupUsage: '本机已存备份：{count} 个文件 · {used} MB',
+        devicesOnlineCount: '{online}/{total} 在线',
+        helpTipAria: '查看「{label}」说明',
         unpair: '退出互联',
         unpairConfirm: '退出互联会撤销本机在这台服务器上的身份。确定退出吗？',
         pairWarning: '配对完成，但有一个提醒：{message}',
@@ -683,9 +692,11 @@ window.__ModuleLoader__.load({
         memoryTitle: 'Cross-device Super Memory',
         memoryBadgeZero: 'Zero server storage',
         memoryBadgeMailbox: 'Encrypted mailbox on',
+        memoryOffIntro: 'Turn on the master switch to configure offline mailbox, Smart Peek, and memory controls.',
+        memoryOnIntro: 'Floating-orb episodes and preferences sync E2EE across your devices.',
         memoryEnabled: 'Enable cross-device Super Memory',
         memoryEnabledHint: 'Automatically remembers floating-orb work (including sub-agents) and user preferences, syncing E2EE to online devices. Zero memory data is stored on the server by default.',
-        memoryMailbox: 'Offline encrypted mailbox (off by default)',
+        memoryMailbox: 'Offline encrypted mailbox',
         memoryMailboxHint: 'Strictly off (0 bytes on server) by default. If you do not keep a computer always online, enabling this caches AES-256-GCM ciphertext encrypted with your device-group key; the server cannot decrypt it, stores no files, and deletes each envelope immediately after devices acknowledge receipt.',
         memorySmartPeek: 'Document Smart Peek',
         memorySmartPeekHint: 'When manually backing up Word / PPT / PDF files, extracts a short title and topic excerpt into memory so you can find the file by keyword on mobile later.',
@@ -695,6 +706,9 @@ window.__ModuleLoader__.load({
         memorySynced: 'Cross-device memory reconciliation complete.',
         memoryStats: '{episodes} episodes · {facts} facts',
         backupTitle: 'Memory-driven file backup',
+        backupOffIntro: 'Turn on the master switch to configure your backup device, receive folder, and quota.',
+        backupTargetSummary: 'Target: {name}',
+        backupTargetUnset: 'No backup device selected',
         backupEnabled: 'Enable task file backup',
         backupEnabledHint: 'Automatically backs up files edited by the orb or delegated via Lasso/voice/text/drag-drop to your chosen backup device so mobile can continue offline work accurately from memory.',
         backupTarget: 'Backup device',
@@ -703,10 +717,14 @@ window.__ModuleLoader__.load({
         backupDir: 'Local backup receive folder',
         backupDirHint: 'Used when another device backs up files to this machine. Supports direct-first parallel transfers, delta sync and resumable chunks.',
         backupMaxFile: 'Max file size (MB)',
+        backupMaxFileHint: 'Maximum file size per automatic backup or cross-device transfer (1–500 MB).',
         backupQuota: 'Local backup quota (GB)',
+        backupQuotaHint: 'Maximum disk space used when this computer stores backups for other devices.',
         backupSave: 'Save backup settings',
         backupSaved: 'Backup settings saved.',
         backupUsage: 'Stored locally: {count} files · {used} MB',
+        devicesOnlineCount: '{online}/{total} online',
+        helpTipAria: 'About {label}',
         unpair: 'Leave interconnect',
         unpairConfirm: 'Leaving revokes this computer’s identity on the server. Continue?',
         pairWarning: 'Connected, with a warning: {message}',
@@ -1127,15 +1145,26 @@ window.__ModuleLoader__.load({
         h('dd', { className: monospace ? 'dsh-orb-mesh-mono' : undefined }, value))
     }
 
+    function formatPlatform(platform) {
+      const value = String(platform || '').toLowerCase()
+      if (value === 'darwin' || value === 'macos') return 'macOS'
+      if (value === 'win32' || value === 'windows') return 'Windows'
+      if (value === 'android') return 'Android'
+      if (value === 'ios') return 'iOS'
+      if (value === 'linux') return 'Linux'
+      return platform || ''
+    }
+
     function meshDeviceRow(node, localNodeId, text) {
       const online = node.online === true
+      const platform = formatPlatform(node.platform)
       return h('div', { key: node.nodeId, className: 'dsh-orb-mesh-device' },
         h('span', { className: `dsh-orb-mesh-device-dot${online ? ' is-online' : ''}`, 'aria-hidden': 'true' }),
         h('span', { className: 'dsh-orb-mesh-device-name' }, node.name || node.nodeId),
         node.nodeId === localNodeId
           ? h('span', { className: 'dsh-orb-mesh-tag' }, text.mesh.thisDevice)
           : null,
-        h('span', { className: 'dsh-orb-mesh-device-platform' }, node.platform || ''),
+        platform ? h('span', { className: 'dsh-orb-mesh-device-platform' }, platform) : null,
         h('span', { className: `dsh-orb-mesh-device-state${online ? ' is-online' : ''}` },
           online ? text.mesh.online : text.mesh.offline))
     }
@@ -1167,8 +1196,55 @@ window.__ModuleLoader__.load({
       const [customServer, setCustomServer] = React.useState('')
       const [linkStage, setLinkStage] = React.useState('idle')
       const [approveUrl, setApproveUrl] = React.useState('')
+      const [openTip, setOpenTip] = React.useState(null)
       const requestSeq = React.useRef(0)
       const nameTouched = React.useRef(false)
+
+      React.useEffect(() => {
+        if (openTip === null || typeof document.addEventListener !== 'function') return undefined
+        const onMouseDown = (event) => {
+          const target = event && event.target
+          if (target && typeof target.closest === 'function' && target.closest('.dsh-orb-tip-wrap')) return
+          setOpenTip(null)
+        }
+        const onKeyDown = (event) => {
+          if (event && event.key === 'Escape') setOpenTip(null)
+        }
+        document.addEventListener('mousedown', onMouseDown)
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+          document.removeEventListener('mousedown', onMouseDown)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [openTip])
+
+      function helpTip(tipId, tipText, ariaTarget, align = 'center', placement = 'top') {
+        if (!tipText) return null
+        const isOpen = openTip === tipId
+        return h('span', {
+          className: `dsh-orb-tip-wrap${isOpen ? ' is-open' : ''} is-align-${align} is-place-${placement}`,
+        },
+          h('button', {
+            type: 'button',
+            className: 'dsh-orb-tip-btn',
+            'aria-label': text.mesh.helpTipAria.replace('{label}', String(ariaTarget || '')),
+            'aria-expanded': isOpen ? 'true' : 'false',
+            onClick: (event) => {
+              event?.preventDefault?.()
+              event?.stopPropagation?.()
+              setOpenTip((prev) => (prev === tipId ? null : tipId))
+            },
+          }, '?'),
+          h('span', { className: 'dsh-orb-tip-pop', role: 'tooltip' }, tipText))
+      }
+
+      function labelWithTip(labelText, tipId, tipText, opts) {
+        const align = opts && opts.align ? opts.align : 'center'
+        const placement = opts && opts.placement ? opts.placement : 'top'
+        return h('span', { className: 'dsh-orb-tip-label' },
+          h('span', null, labelText),
+          helpTip(tipId, tipText, labelText, align, placement))
+      }
 
       async function load() {
         const seq = requestSeq.current + 1
@@ -1460,74 +1536,62 @@ window.__ModuleLoader__.load({
           : connection === 'offline' ? text.mesh.offlineState : text.mesh.unpairedState
 
       const pairCard = h('section', { className: 'dsh-orb-set-card' },
-        cardHead('mesh', text.mesh.unpaired, text.mesh.unpairedHint),
+        cardHead('mesh', text.mesh.unpaired, text.mesh.connectToggleHint,
+          toggleHead(text, busy, text.mesh.connectToggle, busy, () => { void toggleLink() }),
+          helpTip('mesh.unpaired', text.mesh.unpairedHint, text.mesh.unpaired, 'start', 'bottom')),
         h('div', { className: 'dsh-orb-set-card-body' },
-          // Primary path: one switch. Turning it on opens the browser to sign in
-          // with an email code and approve this device.
-          h('div', { className: 'dsh-orb-mesh-toggle-row' },
-            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.connectToggle),
-              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.connectToggleHint)),
-            h('button', {
-              type: 'button',
-              className: `dsh-orb-mesh-toggle${busy ? ' is-busy' : ''}`,
-              role: 'switch',
-              'aria-checked': busy ? 'true' : 'false',
-              'aria-label': text.mesh.connectToggle,
-              disabled: busy,
-              onClick: () => { void toggleLink() },
-            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
           busy
-            ? h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.waitingApproval)
+            ? h('p', { className: 'dsh-orb-set-banner dsh-orb-mesh-inline-banner', role: 'status' }, text.mesh.waitingApproval)
             : null,
           approveUrl === ''
             ? null
-            : h('p', { className: 'dsh-orb-set-field-hint' },
+            : h('p', { className: 'dsh-orb-mesh-approval-box' },
                 text.mesh.approvalFallback,
                 h('br'),
                 h('code', { className: 'dsh-orb-mesh-approval-url' }, approveUrl)),
-          h('label', { className: 'dsh-orb-set-field' },
-            h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.server),
-            h('select', {
-              className: 'dsh-orb-set-input',
-              value: effectiveChoice,
-              disabled: busy,
-              onChange: (event) => { setServerChoice(event.target.value) },
-            },
-              defaultServer() === ''
-                // No bundled default: only a custom address makes sense, and the
-                // hint explains why so the field does not look broken.
-                ? h('option', { value: 'custom' }, text.mesh.customServerLabel)
-                : h('option', { value: 'default' }, `${text.mesh.defaultServerLabel} · ${defaultServer()}`),
-              defaultServer() === ''
-                ? null
-                : h('option', { value: 'custom' }, text.mesh.customServerLabel))),
-          effectiveChoice === 'custom'
-            ? h('label', { className: 'dsh-orb-set-field' },
-                h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.serverAddress),
+          h('div', { className: 'dsh-orb-set-panel dsh-orb-mesh-panel-stack' },
+            h('div', { className: 'dsh-orb-mesh-form-grid' },
+              h('label', { className: 'dsh-orb-set-field' },
+                h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.server),
+                h('span', { className: 'dsh-orb-set-select-wrap' },
+                  h('select', {
+                    className: 'dsh-orb-set-input',
+                    value: effectiveChoice,
+                    disabled: busy,
+                    onChange: (event) => { setServerChoice(event.target.value) },
+                  },
+                    defaultServer() === ''
+                      ? h('option', { value: 'custom' }, text.mesh.customServerLabel)
+                      : h('option', { value: 'default' }, `${text.mesh.defaultServerLabel} · ${defaultServer()}`),
+                    defaultServer() === ''
+                      ? null
+                      : h('option', { value: 'custom' }, text.mesh.customServerLabel)))),
+              h('label', { className: 'dsh-orb-set-field' },
+                h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.name),
                 h('input', {
-                  className: 'dsh-orb-set-input dsh-orb-mesh-server-input',
-                  value: customServer,
-                  placeholder: text.mesh.serverAddressPlaceholder,
-                  autoComplete: 'off',
-                  spellCheck: false,
+                  className: 'dsh-orb-set-input dsh-orb-mesh-name-input',
+                  value: name,
+                  placeholder: text.mesh.namePlaceholder,
                   disabled: busy,
-                  onChange: (event) => { setCustomServer(event.target.value) },
-                }))
-            : null,
-          h('label', { className: 'dsh-orb-set-field' },
-            h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.name),
-            h('input', {
-              className: 'dsh-orb-set-input dsh-orb-mesh-name-input',
-              value: name,
-              placeholder: text.mesh.namePlaceholder,
-              disabled: busy,
-              onChange: (event) => {
-                nameTouched.current = true
-                setName(event.target.value)
-              },
-            })),
-          h('div', { className: 'dsh-orb-set-actions' },
+                  onChange: (event) => {
+                    nameTouched.current = true
+                    setName(event.target.value)
+                  },
+                }))),
+            effectiveChoice === 'custom'
+              ? h('label', { className: 'dsh-orb-set-field' },
+                  h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.serverAddress),
+                  h('input', {
+                    className: 'dsh-orb-set-input dsh-orb-mesh-server-input',
+                    value: customServer,
+                    placeholder: text.mesh.serverAddressPlaceholder,
+                    autoComplete: 'off',
+                    spellCheck: false,
+                    disabled: busy,
+                    onChange: (event) => { setCustomServer(event.target.value) },
+                  }))
+              : null),
+          h('div', { className: 'dsh-orb-mesh-card-foot' },
             h('button', {
               type: 'button',
               className: 'dsh-orb-set-button dsh-orb-set-ghost',
@@ -1536,9 +1600,9 @@ window.__ModuleLoader__.load({
             }, text.mesh.manual)),
           manual
             ? h('div', { className: 'dsh-orb-mesh-manual' },
-                h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.manualHint),
-                h('label', { className: 'dsh-orb-set-field' },
-                  h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.pairing),
+                h('div', { className: 'dsh-orb-mesh-manual-head' },
+                  labelWithTip(text.mesh.pairing, 'mesh.manual', text.mesh.manualHint, { align: 'start' })),
+                h('div', { className: 'dsh-orb-mesh-name-row' },
                   h('input', {
                     className: 'dsh-orb-set-input',
                     value: pairing,
@@ -1547,8 +1611,7 @@ window.__ModuleLoader__.load({
                     spellCheck: false,
                     disabled: busy,
                     onChange: (event) => { setPairing(event.target.value) },
-                  })),
-                h('div', { className: 'dsh-orb-set-actions' },
+                  }),
                   h('button', {
                     type: 'button',
                     className: 'dsh-orb-set-button dsh-orb-set-primary',
@@ -1586,36 +1649,44 @@ window.__ModuleLoader__.load({
                         onChange: (event) => { setFingerprint(event.target.value) },
                       })))))
             : null))
+      const onlineCount = state.nodes.filter((node) => node && node.online === true).length
       const pairedCard = snap === null || snap === undefined ? null : h('section', { className: 'dsh-orb-set-card' },
         cardHead('mesh', text.mesh.nav, null,
           h('span', { className: `dsh-orb-mesh-state is-${connection}` }, connectionLabel)),
         snap && snap.error
           ? h('p', { className: 'dsh-orb-set-error' }, snap.error)
           : null,
-        h('div', { className: 'dsh-orb-set-card-body' },
-          h('dl', { className: 'dsh-orb-mesh-facts' },
-            meshFact(text.mesh.server, snap.server && snap.server.url ? snap.server.url : '—', true),
-            meshFact(text.mesh.fingerprintLabel, snap.server && snap.server.fp ? snap.server.fp : '—', true)),
-          h('div', { className: 'dsh-orb-mesh-name-row' },
-            h('label', { className: 'dsh-orb-set-field' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.localName),
-              h('input', {
-                className: 'dsh-orb-set-input',
-                value: editName,
-                disabled: busy,
-                onChange: (event) => { setEditName(event.target.value) },
-              })),
-            h('button', {
-              type: 'button',
-              className: 'dsh-orb-set-button',
-              disabled: busy || editName.trim() === '',
-              onClick: () => { void saveName() },
-            }, text.mesh.saveName)),
-          h('div', { className: 'dsh-orb-mesh-devices' },
-            h('h4', null, text.mesh.devices),
-            h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.devicesHint),
-            ...state.nodes.map((node) => meshDeviceRow(node, snap.node ? snap.node.nodeId : '', text))),
-          h('div', { className: 'dsh-orb-set-actions' },
+        h('div', { className: 'dsh-orb-set-card-body dsh-orb-mesh-card-stack' },
+          h('div', { className: 'dsh-orb-set-panel dsh-orb-mesh-panel-stack' },
+            h('dl', { className: 'dsh-orb-mesh-facts' },
+              meshFact(text.mesh.server, snap.server && snap.server.url ? snap.server.url : '—', true),
+              meshFact(text.mesh.fingerprintLabel, snap.server && snap.server.fp ? snap.server.fp : '—', true)),
+            h('div', { className: 'dsh-orb-mesh-divider' }),
+            h('div', { className: 'dsh-orb-mesh-name-row' },
+              h('label', { className: 'dsh-orb-set-field' },
+                h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.localName),
+                h('input', {
+                  className: 'dsh-orb-set-input',
+                  value: editName,
+                  disabled: busy,
+                  onChange: (event) => { setEditName(event.target.value) },
+                })),
+              h('button', {
+                type: 'button',
+                className: 'dsh-orb-set-button',
+                disabled: busy || editName.trim() === '',
+                onClick: () => { void saveName() },
+              }, text.mesh.saveName))),
+          h('div', { className: 'dsh-orb-set-panel' },
+            h('div', { className: 'dsh-orb-mesh-devices-head' },
+              labelWithTip(text.mesh.devices, 'mesh.devices', text.mesh.devicesHint, { align: 'start' }),
+              h('span', { className: 'dsh-orb-mesh-pill' },
+                text.mesh.devicesOnlineCount
+                  .replace('{online}', String(onlineCount))
+                  .replace('{total}', String(state.nodes.length)))),
+            h('div', { className: 'dsh-orb-mesh-devices-list' },
+              ...state.nodes.map((node) => meshDeviceRow(node, snap.node ? snap.node.nodeId : '', text)))),
+          h('div', { className: 'dsh-orb-mesh-card-foot' },
             h('button', {
               type: 'button',
               className: 'dsh-orb-set-button dsh-orb-set-primary',
@@ -1624,7 +1695,7 @@ window.__ModuleLoader__.load({
             }, text.mesh.openWindow),
             h('button', {
               type: 'button',
-              className: 'dsh-orb-set-button',
+              className: 'dsh-orb-set-button dsh-orb-set-ghost dsh-orb-mesh-danger-btn',
               disabled: busy,
               onClick: () => { void unpair() },
             }, text.mesh.unpair))))
@@ -1685,59 +1756,62 @@ window.__ModuleLoader__.load({
       const selfId = snap && snap.node ? snap.node.nodeId : ''
       const backupPeers = state.nodes.filter((n) => n && n.self !== true && n.nodeId !== selfId)
 
+      const memOn = memPrefs.enabled === true
+      const bkOn = bkPrefs.enabled === true
+      const selectedBackupNode = backupPeers.find((n) => n && n.nodeId === bkPrefs.targetNodeId)
+      const memSubtitle = memOn
+        ? (mem
+          ? text.mesh.memoryStats.replace('{episodes}', String(mem.episodeCount || 0)).replace('{facts}', String(mem.factCount || 0))
+            + (mem.lastSyncAt ? ` · ${new Date(mem.lastSyncAt).toLocaleString()}` : '')
+          : text.mesh.memoryOnIntro)
+        : text.mesh.memoryOffIntro
+      const bkUsageText = bk
+        ? text.mesh.backupUsage
+            .replace('{count}', String(bk.localFileCount || 0))
+            .replace('{used}', String(Math.round((bk.localUsedBytes || 0) / (1024 * 1024))))
+        : ''
+      const bkSubtitle = bkOn
+        ? (selectedBackupNode
+          ? text.mesh.backupTargetSummary.replace('{name}', `${selectedBackupNode.name} (${selectedBackupNode.online ? text.mesh.online : text.mesh.offline})`)
+          : text.mesh.backupTargetUnset)
+        : text.mesh.backupOffIntro
+
       const memoryCard = h('section', { className: 'dsh-orb-set-card' },
-        cardHead('history', text.mesh.memoryTitle, null,
-          h('span', { className: 'dsh-orb-mesh-state' }, memPrefs.offlineMailboxEnabled ? text.mesh.memoryBadgeMailbox : text.mesh.memoryBadgeZero)),
-        h('div', { className: 'dsh-orb-set-card-body' },
-          h('div', { className: 'dsh-orb-mesh-toggle-row' },
-            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.memoryEnabled),
-              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memoryEnabledHint)),
-            h('button', {
-              type: 'button',
-              className: `dsh-orb-mesh-toggle${memPrefs.enabled ? ' is-on' : ''}`,
-              role: 'switch',
-              'aria-checked': memPrefs.enabled ? 'true' : 'false',
-              'aria-label': text.mesh.memoryEnabled,
-              disabled: busy,
-              onClick: () => { void saveMemoryPref({ enabled: !memPrefs.enabled }) },
-            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
-          h('div', { className: 'dsh-orb-mesh-toggle-row' },
-            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.memoryMailbox),
-              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memoryMailboxHint)),
-            h('button', {
-              type: 'button',
-              className: `dsh-orb-mesh-toggle${memPrefs.offlineMailboxEnabled ? ' is-on' : ''}`,
-              role: 'switch',
-              'aria-checked': memPrefs.offlineMailboxEnabled ? 'true' : 'false',
-              'aria-label': text.mesh.memoryMailbox,
-              disabled: busy,
-              onClick: () => { void saveMemoryPref({ offlineMailboxEnabled: !memPrefs.offlineMailboxEnabled }) },
-            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
-          h('div', { className: 'dsh-orb-mesh-toggle-row' },
-            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.memorySmartPeek),
-              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memorySmartPeekHint)),
-            h('button', {
-              type: 'button',
-              className: `dsh-orb-mesh-toggle${memPrefs.smartPeekEnabled ? ' is-on' : ''}`,
-              role: 'switch',
-              'aria-checked': memPrefs.smartPeekEnabled ? 'true' : 'false',
-              'aria-label': text.mesh.memorySmartPeek,
-              disabled: busy,
-              onClick: () => { void saveMemoryPref({ smartPeekEnabled: !memPrefs.smartPeekEnabled }) },
-            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
-          mem
-            ? h('p', { className: 'dsh-orb-set-field-hint' },
-                text.mesh.memoryStats.replace('{episodes}', String(mem.episodeCount || 0)).replace('{facts}', String(mem.factCount || 0))
-                + (mem.lastSyncAt ? ` · ${new Date(mem.lastSyncAt).toLocaleString()}` : ''))
-            : null,
-          h('div', { className: 'dsh-orb-set-actions' },
+        cardHead('memory', text.mesh.memoryTitle, memSubtitle,
+          toggleHead(text, memOn, text.mesh.memoryEnabled, busy, (enabled) => { void saveMemoryPref({ enabled }) }),
+          [
+            helpTip('memory.main', text.mesh.memoryEnabledHint, text.mesh.memoryTitle, 'start'),
+            memOn
+              ? h('span', { className: `dsh-orb-mesh-pill${memPrefs.offlineMailboxEnabled ? ' is-accent' : ' is-safe'}` },
+                  memPrefs.offlineMailboxEnabled ? text.mesh.memoryBadgeMailbox : text.mesh.memoryBadgeZero)
+              : null,
+          ]),
+        memOn ? h('div', { className: 'dsh-orb-set-card-body dsh-orb-mesh-card-stack' },
+          h('div', { className: 'dsh-orb-set-panel dsh-orb-mesh-setting-list' },
+            h('div', { className: 'dsh-orb-mesh-setting-row' },
+              labelWithTip(text.mesh.memoryMailbox, 'memory.mailbox', text.mesh.memoryMailboxHint, { align: 'start' }),
+              h('div', { className: 'dsh-orb-set-panel-switch' },
+                h('span', { className: 'dsh-orb-set-panel-state' }, memPrefs.offlineMailboxEnabled ? text.mesh.voiceOn : text.mesh.voiceOff),
+                h(Toggle, {
+                  checked: memPrefs.offlineMailboxEnabled === true,
+                  label: text.mesh.memoryMailbox,
+                  disabled: busy,
+                  onChange: (enabled) => { void saveMemoryPref({ offlineMailboxEnabled: enabled }) },
+                }))),
+            h('div', { className: 'dsh-orb-mesh-setting-row' },
+              labelWithTip(text.mesh.memorySmartPeek, 'memory.smartpeek', text.mesh.memorySmartPeekHint, { align: 'start' }),
+              h('div', { className: 'dsh-orb-set-panel-switch' },
+                h('span', { className: 'dsh-orb-set-panel-state' }, memPrefs.smartPeekEnabled ? text.mesh.voiceOn : text.mesh.voiceOff),
+                h(Toggle, {
+                  checked: memPrefs.smartPeekEnabled === true,
+                  label: text.mesh.memorySmartPeek,
+                  disabled: busy,
+                  onChange: (enabled) => { void saveMemoryPref({ smartPeekEnabled: enabled }) },
+                })))),
+          h('div', { className: 'dsh-orb-mesh-card-foot is-start' },
             h('button', {
               type: 'button',
               className: 'dsh-orb-set-button dsh-orb-set-primary',
-              title: text.mesh.memoryOpenHint,
               disabled: busy,
               onClick: () => { void openMeshWindow('memory') },
             }, text.mesh.memoryOpen),
@@ -1746,72 +1820,63 @@ window.__ModuleLoader__.load({
               className: 'dsh-orb-set-button',
               disabled: busy,
               onClick: () => { void triggerMemorySync() },
-            }, text.mesh.memorySyncNow)),
-          h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.memoryOpenHint)))
+            }, text.mesh.memorySyncNow),
+            helpTip('memory.open', text.mesh.memoryOpenHint, text.mesh.memoryOpen, 'start'))) : null)
 
       const backupCard = h('section', { className: 'dsh-orb-set-card' },
-        cardHead('mesh', text.mesh.backupTitle, null),
-        h('div', { className: 'dsh-orb-set-card-body' },
-          h('div', { className: 'dsh-orb-mesh-toggle-row' },
-            h('div', { className: 'dsh-orb-mesh-toggle-copy' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupEnabled),
-              h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.backupEnabledHint)),
+        cardHead('backup', text.mesh.backupTitle, bkSubtitle,
+          toggleHead(text, bkOn, text.mesh.backupEnabled, busy, (enabled) => { void saveBackupPref({ enabled }) }),
+          helpTip('backup.main', text.mesh.backupEnabledHint, text.mesh.backupTitle, 'start')),
+        bkOn ? h('div', { className: 'dsh-orb-set-card-body dsh-orb-mesh-card-stack' },
+          h('div', { className: 'dsh-orb-set-panel dsh-orb-mesh-panel-stack' },
+            h('label', { className: 'dsh-orb-set-field' },
+              labelWithTip(text.mesh.backupTarget, 'backup.target', text.mesh.backupTargetHint, { align: 'start' }),
+              h('span', { className: 'dsh-orb-set-select-wrap' },
+                h('select', {
+                  className: 'dsh-orb-set-input',
+                  value: bkPrefs.targetNodeId || '',
+                  disabled: busy,
+                  onChange: (event) => { void saveBackupPref({ targetNodeId: event.target.value }) },
+                },
+                  h('option', { value: '' }, text.mesh.backupTargetNone),
+                  ...backupPeers.map((node) => h('option', { key: node.nodeId, value: node.nodeId },
+                    `${node.name} (${node.online ? text.mesh.online : text.mesh.offline})`))))),
+            h('label', { className: 'dsh-orb-set-field' },
+              labelWithTip(text.mesh.backupDir, 'backup.dir', text.mesh.backupDirHint, { align: 'start' }),
+              h('input', {
+                className: 'dsh-orb-set-input dsh-orb-mesh-mono',
+                value: backupDirDraft,
+                disabled: busy,
+                onChange: (event) => { setBackupDirDraft(event.target.value) },
+              })),
+            h('div', { className: 'dsh-orb-mesh-form-grid' },
+              h('label', { className: 'dsh-orb-set-field' },
+                labelWithTip(text.mesh.backupMaxFile, 'backup.maxfile', text.mesh.backupMaxFileHint, { align: 'start' }),
+                h('input', {
+                  className: 'dsh-orb-set-input',
+                  type: 'number',
+                  min: 1,
+                  max: 500,
+                  value: backupMaxMb,
+                  disabled: busy,
+                  onChange: (event) => { setBackupMaxMb(event.target.value) },
+                })),
+              h('label', { className: 'dsh-orb-set-field' },
+                labelWithTip(text.mesh.backupQuota, 'backup.quota', text.mesh.backupQuotaHint, { align: 'end' }),
+                h('input', {
+                  className: 'dsh-orb-set-input',
+                  type: 'number',
+                  min: 1,
+                  max: 500,
+                  value: backupQuotaGb,
+                  disabled: busy,
+                  onChange: (event) => { setBackupQuotaGb(event.target.value) },
+                })))),
+          h('div', { className: 'dsh-orb-mesh-card-foot' },
+            bkUsageText ? h('span', { className: 'dsh-orb-mesh-usage' }, bkUsageText) : h('span', null),
             h('button', {
               type: 'button',
-              className: `dsh-orb-mesh-toggle${bkPrefs.enabled ? ' is-on' : ''}`,
-              role: 'switch',
-              'aria-checked': bkPrefs.enabled ? 'true' : 'false',
-              'aria-label': text.mesh.backupEnabled,
-              disabled: busy,
-              onClick: () => { void saveBackupPref({ enabled: !bkPrefs.enabled }) },
-            }, h('span', { className: 'dsh-orb-mesh-toggle-knob' }))),
-          h('label', { className: 'dsh-orb-set-field' },
-            h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupTarget),
-            h('select', {
-              className: 'dsh-orb-set-input',
-              value: bkPrefs.targetNodeId || '',
-              disabled: busy,
-              onChange: (event) => { void saveBackupPref({ targetNodeId: event.target.value }) },
-            },
-              h('option', { value: '' }, text.mesh.backupTargetNone),
-              ...backupPeers.map((node) => h('option', { key: node.nodeId, value: node.nodeId },
-                `${node.name} (${node.online ? text.mesh.online : text.mesh.offline})`))),
-            h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.backupTargetHint)),
-          h('label', { className: 'dsh-orb-set-field' },
-            h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupDir),
-            h('input', {
-              className: 'dsh-orb-set-input',
-              value: backupDirDraft,
-              disabled: busy,
-              onChange: (event) => { setBackupDirDraft(event.target.value) },
-            }),
-            h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.backupDirHint)),
-          h('div', { className: 'dsh-orb-mesh-name-row' },
-            h('label', { className: 'dsh-orb-set-field' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupMaxFile),
-              h('input', {
-                className: 'dsh-orb-set-input',
-                type: 'number',
-                min: 1,
-                max: 500,
-                value: backupMaxMb,
-                disabled: busy,
-                onChange: (event) => { setBackupMaxMb(event.target.value) },
-              })),
-            h('label', { className: 'dsh-orb-set-field' },
-              h('span', { className: 'dsh-orb-set-field-label' }, text.mesh.backupQuota),
-              h('input', {
-                className: 'dsh-orb-set-input',
-                type: 'number',
-                min: 1,
-                max: 500,
-                value: backupQuotaGb,
-                disabled: busy,
-                onChange: (event) => { setBackupQuotaGb(event.target.value) },
-              })),
-            h('button', {
-              type: 'button',
-              className: 'dsh-orb-set-button',
+              className: 'dsh-orb-set-button dsh-orb-set-primary',
               disabled: busy,
               onClick: () => {
                 void saveBackupPref({
@@ -1820,30 +1885,28 @@ window.__ModuleLoader__.load({
                   quotaBytes: Math.max(1, Number(backupQuotaGb) || 10) * 1024 * 1024 * 1024,
                 })
               },
-            }, text.mesh.backupSave)),
-          bk
-            ? h('p', { className: 'dsh-orb-set-field-hint' },
-                text.mesh.backupUsage
-                  .replace('{count}', String(bk.localFileCount || 0))
-                  .replace('{used}', String(Math.round((bk.localUsedBytes || 0) / (1024 * 1024)))))
-            : null))
+            }, text.mesh.backupSave))) : null)
 
       const auditCard = h('section', { className: 'dsh-orb-set-card' },
-        cardHead('history', text.mesh.auditTitle, null),
-        h('div', { className: 'dsh-orb-set-card-body' },
-          h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.auditHint),
-          state.audit.length === 0
-            ? h('p', { className: 'dsh-orb-set-field-hint' }, text.mesh.auditEmpty)
-            : h('div', { className: 'dsh-orb-mesh-devices' },
-                ...state.audit.map((entry) => h('div', { className: 'dsh-orb-set-field-hint', key: entry.id },
-                  `${new Date(entry.timestamp).toLocaleString()} · ${entry.direction === 'outbound' ? '→' : '←'} ${entry.peerDeviceName || entry.peerNodeId} · ${entry.purpose}`))),
-          h('div', { className: 'dsh-orb-set-actions' },
+        cardHead('audit', text.mesh.auditTitle, null,
+          h('div', { className: 'dsh-orb-set-head-control' },
             h('button', {
               type: 'button',
               className: 'dsh-orb-set-button',
               disabled: busy,
               onClick: () => { void openMeshWindow('audit') },
-            }, text.mesh.auditOpen))))
+            }, text.mesh.auditOpen)),
+          helpTip('audit.main', text.mesh.auditHint, text.mesh.auditTitle, 'start')),
+        h('div', { className: 'dsh-orb-set-card-body' },
+          h('div', { className: 'dsh-orb-set-panel dsh-orb-mesh-audit-panel' },
+            state.audit.length === 0
+              ? h('p', { className: 'dsh-orb-mesh-audit-empty' }, text.mesh.auditEmpty)
+              : h('div', { className: 'dsh-orb-mesh-audit-list' },
+                  ...state.audit.map((entry) => h('div', { className: 'dsh-orb-mesh-audit-row', key: entry.id },
+                    h('span', { className: `dsh-orb-mesh-dir${entry.direction === 'outbound' ? ' is-out' : ' is-in'}` },
+                      `${entry.direction === 'outbound' ? '→' : '←'} ${entry.peerDeviceName || entry.peerNodeId}`),
+                    h('span', { className: 'dsh-orb-mesh-audit-purpose' }, String(entry.purpose || '')),
+                    h('span', { className: 'dsh-orb-mesh-audit-time' }, new Date(entry.timestamp).toLocaleString())))))))
 
       return h('div', { className: 'dsh-orb-set dsh-orb-mesh' },
         h('header', { className: 'dsh-orb-set-hero' },
@@ -2186,11 +2249,13 @@ window.__ModuleLoader__.load({
     }
 
     /** The shared card header: a tinted icon, a title with one line of explanation, an optional control. */
-    function cardHead(icon, title, description, control) {
+    function cardHead(icon, title, description, control, titleExtra) {
       return h('header', { className: 'dsh-orb-set-head' },
         h('span', { className: 'dsh-orb-set-head-icon', 'aria-hidden': 'true' }, orbIcon(icon)),
         h('div', { className: 'dsh-orb-set-head-text' },
-          h('h3', null, title),
+          titleExtra
+            ? h('h3', { className: 'dsh-orb-set-head-title-row' }, title, titleExtra)
+            : h('h3', null, title),
           description ? h('p', null, description) : null),
         control || null)
     }
@@ -3030,6 +3095,22 @@ window.__ModuleLoader__.load({
           'M9.2 9.1 15 14.6',
           'M17 3.4v7.2',
           'M13.4 7h7.2',
+        ],
+        memory: [
+          'M12 3.8l1.6 4.4L18 9.8l-4.4 1.6L12 15.8l-1.6-4.4L6 9.8l4.4-1.6Z',
+          'M18.2 15.2l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8Z',
+          'M6 15.8l.6 1.5 1.5.6-1.5.6L6 20l-.6-1.5-1.5-.6 1.5-.6Z',
+        ],
+        backup: [
+          'M7 18.2h10.2a3.8 3.8 0 0 0 .5-7.6A5.6 5.6 0 0 0 7 9.1a3.9 3.9 0 0 0 0 9.1Z',
+          'M12 11.4v7',
+          'M9.4 14l2.6-2.6 2.6 2.6',
+        ],
+        audit: [
+          'M6.2 3.6h8.2L18.4 7.6v11.2a1.6 1.6 0 0 1-1.6 1.6H6.2a1.6 1.6 0 0 1-1.6-1.6V5.2a1.6 1.6 0 0 1 1.6-1.6Z',
+          'M14.2 3.6v4.2h4.2',
+          'M8.4 12h7.2',
+          'M8.4 15.4h5.2',
         ],
       }
       const lines = paths[name] || paths.orb
@@ -4134,69 +4215,129 @@ window.__ModuleLoader__.load({
 .dsh-orb-set-voice-mic-icon { flex: none; display: flex; color: var(--dsw-alias-state-warning-primary, #b45309); }
 .dsh-orb-set .dsh-orb-set-voice-mic-text { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 1.45; color: inherit; }
 
+/* Help tip popover (? circle: hover or click to pin) */
+.dsh-orb-set-head-title-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.dsh-orb-tip-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; line-height: 1.4; color: color-mix(in srgb, currentColor 86%, transparent); }
+.dsh-orb-tip-wrap { position: relative; display: inline-flex; align-items: center; flex: none; vertical-align: middle; }
+.dsh-orb-tip-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  background: transparent; color: color-mix(in srgb, currentColor 54%, transparent);
+  font: inherit; font-size: 10.5px; font-weight: 600; line-height: 1;
+  cursor: pointer; transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.dsh-orb-tip-btn:hover,
+.dsh-orb-tip-wrap.is-open .dsh-orb-tip-btn,
+.dsh-orb-tip-btn:focus-visible {
+  color: var(--dsh-orb-accent);
+  border-color: color-mix(in srgb, var(--dsh-orb-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--dsh-orb-accent) 10%, transparent);
+  outline: none;
+}
+.dsh-orb-tip-pop {
+  position: absolute; z-index: 60; width: 264px; max-width: min(290px, 72vw);
+  padding: 9px 11px; border-radius: 10px;
+  border: 1px solid var(--dsh-orb-line);
+  background: var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-3, #fff));
+  color: var(--dsw-alias-label-primary, #1f2329);
+  font-size: 11.5px; font-weight: 400; line-height: 1.55; text-align: start; white-space: normal;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
+}
+.dsh-orb-tip-pop::before { content: ''; position: absolute; left: 0; right: 0; height: 10px; }
+.dsh-orb-tip-wrap.is-place-top .dsh-orb-tip-pop { bottom: calc(100% + 8px); transform: translateY(4px); }
+.dsh-orb-tip-wrap.is-place-top .dsh-orb-tip-pop::before { top: 100%; }
+.dsh-orb-tip-wrap.is-place-bottom .dsh-orb-tip-pop { top: calc(100% + 8px); transform: translateY(-4px); }
+.dsh-orb-tip-wrap.is-place-bottom .dsh-orb-tip-pop::before { bottom: 100%; }
+.dsh-orb-tip-wrap.is-align-start .dsh-orb-tip-pop { left: -6px; }
+.dsh-orb-tip-wrap.is-align-end .dsh-orb-tip-pop { right: -6px; }
+.dsh-orb-tip-wrap.is-align-center .dsh-orb-tip-pop { left: 50%; transform: translateX(-50%) translateY(4px); }
+.dsh-orb-tip-wrap.is-align-center.is-place-bottom .dsh-orb-tip-pop { transform: translateX(-50%) translateY(-4px); }
+.dsh-orb-tip-wrap:hover .dsh-orb-tip-pop,
+.dsh-orb-tip-wrap:focus-within .dsh-orb-tip-pop,
+.dsh-orb-tip-wrap.is-open .dsh-orb-tip-pop {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0);
+}
+.dsh-orb-tip-wrap.is-align-center:hover .dsh-orb-tip-pop,
+.dsh-orb-tip-wrap.is-align-center:focus-within .dsh-orb-tip-pop,
+.dsh-orb-tip-wrap.is-align-center.is-open .dsh-orb-tip-pop {
+  transform: translateX(-50%) translateY(0);
+}
+
 /* Interconnect */
 .dsh-orb-mesh-note { margin: 0; font-size: 12.5px; color: color-mix(in srgb, currentColor 55%, transparent); }
 .dsh-orb-mesh-load-error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .dsh-orb-mesh-load-error .dsh-orb-set-error { flex: 1; min-width: 220px; margin: 0; }
-.dsh-orb-mesh-manual { margin-top: 14px; padding-top: 14px; border-top: 1px dashed color-mix(in srgb, currentColor 13%, transparent); }
-.dsh-orb-mesh-manual-more { margin-top: 12px; }
-.dsh-orb-mesh-manual-more > summary { cursor: pointer; font-size: 12.5px; color: color-mix(in srgb, currentColor 60%, transparent); }
-.dsh-orb-mesh-manual-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 16px; margin-top: 8px; }
-
-/* Hosted-mode switch: one control instead of a pairing string. */
-.dsh-orb-mesh-toggle-row { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
-.dsh-orb-mesh-toggle-copy { flex: 1; min-width: 0; }
-.dsh-orb-mesh-toggle-copy .dsh-orb-set-field-hint { margin: 4px 0 0; }
-.dsh-orb-mesh-toggle {
-  flex: none;
-  width: 48px;
-  height: 28px;
-  padding: 3px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, currentColor 20%, transparent);
-  cursor: pointer;
-  transition: background 140ms ease;
+.dsh-orb-mesh-card-stack { display: flex; flex-direction: column; gap: 12px; }
+.dsh-orb-mesh-panel-stack { display: flex; flex-direction: column; gap: 12px; }
+.dsh-orb-mesh-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: end; }
+.dsh-orb-mesh-divider { border-top: 1px dashed color-mix(in srgb, currentColor 11%, transparent); }
+.dsh-orb-mesh-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dsh-orb-mesh-card-foot.is-start { justify-content: flex-start; }
+.dsh-orb-mesh-card-foot:not(:first-child) { margin-top: 2px; }
+.dsh-orb-mesh-inline-banner { margin-bottom: 10px; padding: 8px 11px; border-radius: 9px; background: color-mix(in srgb, var(--dsh-orb-accent) 8%, transparent); font-size: 12px; }
+.dsh-orb-mesh-approval-box { margin-bottom: 10px !important; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--dsh-orb-line-soft); background: var(--dsh-orb-panel); font-size: 12px !important; }
+.dsh-orb-mesh-manual { margin-top: 12px; padding-top: 12px; border-top: 1px dashed color-mix(in srgb, currentColor 13%, transparent); display: flex; flex-direction: column; gap: 10px; }
+.dsh-orb-mesh-manual-head { display: flex; align-items: center; }
+.dsh-orb-mesh-manual-more { margin-top: 2px; }
+.dsh-orb-mesh-manual-more > summary { cursor: pointer; font-size: 12px; color: color-mix(in srgb, currentColor 60%, transparent); }
+.dsh-orb-mesh-manual-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 16px; margin-top: 10px; }
+.dsh-orb-mesh-setting-list { padding: 2px 14px; }
+.dsh-orb-mesh-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0; }
+.dsh-orb-mesh-setting-row + .dsh-orb-mesh-setting-row { border-top: 1px dashed color-mix(in srgb, currentColor 10%, transparent); }
+.dsh-orb-mesh-usage { font-size: 11.5px; color: color-mix(in srgb, currentColor 56%, transparent); font-variant-numeric: tabular-nums; }
+.dsh-orb-mesh-pill {
+  flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 500; line-height: 17px;
+  color: color-mix(in srgb, currentColor 64%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
 }
-.dsh-orb-mesh-toggle .dsh-orb-mesh-toggle-knob {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
-  transform: translateX(0);
-  transition: transform 150ms cubic-bezier(.32, .72, 0, 1);
+.dsh-orb-mesh-pill.is-safe { color: #12b76a; background: color-mix(in srgb, #12b76a 12%, transparent); }
+.dsh-orb-mesh-pill.is-accent { color: var(--dsh-orb-accent); background: color-mix(in srgb, var(--dsh-orb-accent) 11%, transparent); }
+.dsh-orb-mesh-danger-btn { color: var(--dsw-alias-state-error-primary, #b42318); }
+.dsh-orb-mesh-danger-btn:hover:not(:disabled) {
+  color: var(--dsw-alias-state-error-primary, #b42318);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary, #b42318) 28%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #b42318) 7%, transparent);
 }
-.dsh-orb-mesh-toggle.is-on { background: var(--dsw-static-blue-500, #4d6bfe); }
-.dsh-orb-mesh-toggle.is-on .dsh-orb-mesh-toggle-knob { transform: translateX(20px); }
-.dsh-orb-mesh-toggle.is-busy { background: var(--dsw-static-blue-500, #4d6bfe); cursor: progress; }
-.dsh-orb-mesh-toggle.is-busy .dsh-orb-mesh-toggle-knob { transform: translateX(20px); }
-.dsh-orb-mesh-toggle:focus-visible { outline: 2px solid var(--dsw-static-blue-500, #4d6bfe); outline-offset: 2px; }
-.dsh-orb-mesh-toggle:disabled { cursor: progress; }
-.dsh-orb-mesh-approval-url { display: inline-block; margin-top: 4px; padding: 4px 7px; border-radius: 6px; background: color-mix(in srgb, currentColor 7%, transparent); font-family: var(--ds-font-family-code, monospace); font-size: 11.5px; overflow-wrap: anywhere; user-select: all; }
-.dsh-orb-mesh-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 18px; margin: 0 0 14px; }
+.dsh-orb-mesh-approval-url { display: inline-block; margin-top: 5px; padding: 4px 7px; border-radius: 6px; background: color-mix(in srgb, currentColor 7%, transparent); font-family: var(--ds-font-family-code, monospace); font-size: 11.5px; overflow-wrap: anywhere; user-select: all; }
+.dsh-orb-mesh-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 18px; margin: 0; }
 .dsh-orb-mesh-fact { min-width: 0; }
-.dsh-orb-mesh-fact dt { font-size: 11.5px; color: color-mix(in srgb, currentColor 55%, transparent); }
+.dsh-orb-mesh-fact dt { font-size: 11.5px; color: color-mix(in srgb, currentColor 54%, transparent); }
 .dsh-orb-mesh-fact dd { margin: 3px 0 0; font-size: 12.5px; overflow-wrap: anywhere; }
 .dsh-orb-mesh-mono { font-family: var(--ds-font-family-code, monospace); font-size: 11.5px; line-height: 1.5; }
-.dsh-orb-mesh-name-row { display: flex; align-items: end; gap: 10px; margin-bottom: 16px; }
-.dsh-orb-mesh-name-row .dsh-orb-set-field { flex: 1; min-width: 0; }
-.dsh-orb-mesh-devices { margin-bottom: 14px; }
-.dsh-orb-mesh-devices h4 { margin: 0; font-size: 12.5px; font-weight: 600; }
-.dsh-orb-mesh-devices > p { margin: 3px 0 8px; }
-.dsh-orb-mesh-device { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 9px; border-radius: 9px; border: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
-.dsh-orb-mesh-device + .dsh-orb-mesh-device { margin-top: 6px; }
+.dsh-orb-mesh-name-row { display: flex; align-items: end; gap: 10px; }
+.dsh-orb-mesh-name-row > .dsh-orb-set-field,
+.dsh-orb-mesh-name-row > .dsh-orb-set-input { flex: 1; min-width: 0; }
+.dsh-orb-mesh-devices-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.dsh-orb-mesh-devices-list { display: flex; flex-direction: column; gap: 6px; }
+.dsh-orb-mesh-device {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid var(--dsh-orb-line-soft);
+  background: color-mix(in srgb, currentColor 1.4%, transparent);
+}
 .dsh-orb-mesh-device-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, currentColor 30%, transparent); }
-.dsh-orb-mesh-device-dot.is-online { background: #12b76a; }
+.dsh-orb-mesh-device-dot.is-online { background: #12b76a; box-shadow: 0 0 0 3px color-mix(in srgb, #12b76a 16%, transparent); }
 .dsh-orb-mesh-device-name { min-width: 0; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-orb-mesh-tag { flex: none; padding: 0 7px; border-radius: 999px; font-size: 10px; line-height: 16px; color: var(--dsh-orb-accent); background: color-mix(in srgb, var(--dsh-orb-accent) 10%, transparent); }
-.dsh-orb-mesh-device-platform { margin-left: auto; flex: none; font-size: 10.5px; color: color-mix(in srgb, currentColor 45%, transparent); }
-.dsh-orb-mesh-device-state { flex: none; font-size: 11px; color: color-mix(in srgb, currentColor 55%, transparent); }
-.dsh-orb-mesh-device-state.is-online { color: #12b76a; }
-.dsh-orb-mesh-state { flex: none; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; line-height: 18px; color: color-mix(in srgb, currentColor 60%, transparent); background: color-mix(in srgb, currentColor 7%, transparent); }
+.dsh-orb-mesh-device-platform { margin-left: auto; flex: none; font-size: 10.5px; color: color-mix(in srgb, currentColor 48%, transparent); }
+.dsh-orb-mesh-device-state { flex: none; font-size: 11px; color: color-mix(in srgb, currentColor 54%, transparent); min-width: 28px; text-align: end; }
+.dsh-orb-mesh-device-state.is-online { color: #12b76a; font-weight: 500; }
+.dsh-orb-mesh-state { flex: none; padding: 2px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 500; line-height: 18px; color: color-mix(in srgb, currentColor 60%, transparent); background: color-mix(in srgb, currentColor 7%, transparent); }
 .dsh-orb-mesh-state.is-connected { color: #12b76a; background: color-mix(in srgb, #12b76a 12%, transparent); }
-.dsh-orb-mesh-state.is-offline { color: #b42318; background: color-mix(in srgb, #b42318 10%, transparent); }
+.dsh-orb-mesh-state.is-offline { color: var(--dsw-alias-state-error-primary, #b42318); background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #b42318) 10%, transparent); }
+.dsh-orb-mesh-audit-panel { padding: 4px 14px; }
+.dsh-orb-mesh-audit-empty { padding: 9px 0; font-size: 12px; color: color-mix(in srgb, currentColor 52%, transparent); }
+.dsh-orb-mesh-audit-list { display: flex; flex-direction: column; }
+.dsh-orb-mesh-audit-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 12px; min-width: 0; }
+.dsh-orb-mesh-audit-row + .dsh-orb-mesh-audit-row { border-top: 1px dashed color-mix(in srgb, currentColor 10%, transparent); }
+.dsh-orb-mesh-dir { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+.dsh-orb-mesh-dir.is-out { color: var(--dsh-orb-accent); background: color-mix(in srgb, var(--dsh-orb-accent) 10%, transparent); }
+.dsh-orb-mesh-dir.is-in { color: #12b76a; background: color-mix(in srgb, #12b76a 12%, transparent); }
+.dsh-orb-mesh-audit-purpose { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.dsh-orb-mesh-audit-time { flex: none; font-size: 11px; color: color-mix(in srgb, currentColor 50%, transparent); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 620px) {
   .dsh-orb-set-head { flex-wrap: wrap; }
@@ -4212,6 +4353,9 @@ window.__ModuleLoader__.load({
   .dsh-orb-set-workspace-controls .dsh-orb-set-actions { width: 100%; justify-content: flex-end; }
   .dsh-orb-set-voice-model { flex-wrap: wrap; }
   .dsh-orb-set-model-fields { grid-template-columns: 1fr; }
+  .dsh-orb-mesh-form-grid { grid-template-columns: 1fr; }
+  .dsh-orb-mesh-audit-row { flex-wrap: wrap; }
+  .dsh-orb-mesh-audit-time { margin-left: auto; }
   .dsh-orb-set-more { flex-basis: 100%; margin-left: 0; }
 }
 `

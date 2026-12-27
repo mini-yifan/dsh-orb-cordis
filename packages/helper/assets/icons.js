@@ -27,6 +27,13 @@ export const COPY = '<rect x="5.75" y="5.75" width="7.5" height="7.5" rx="1.5" s
 export const CHECK = '<path d="M3.5 8.5L6.5 11.5L12.5 4.5" stroke="currentColor"></path>'
 export const PLUS = '<path d="M8 3.25V12.75" stroke="currentColor"></path><path d="M3.25 8H12.75" stroke="currentColor"></path>'
 export const CLOSE = '<path d="M4.5 4.5L11.5 11.5" stroke="currentColor"></path><path d="M11.5 4.5L4.5 11.5" stroke="currentColor"></path>'
+export const MESH_ICON = '<circle cx="4.8" cy="4.2" r="2" stroke="currentColor"></circle><circle cx="11.2" cy="11.8" r="2" stroke="currentColor"></circle><path d="M6.3 5.6L9.7 10.4" stroke="currentColor"></path><path d="M11.5 2.4V6.4" stroke="currentColor"></path><path d="M9.5 4.4H13.5" stroke="currentColor"></path>'
+export const MEMORY_ICON = '<path d="M8 2.2L9.2 5.4L12.4 6.6L9.2 7.8L8 11L6.8 7.8L3.6 6.6L6.8 5.4Z" stroke="currentColor"></path><path d="M12.3 10.4L12.9 11.9L14.4 12.5L12.9 13.1L12.3 14.6L11.7 13.1L10.2 12.5L11.7 11.9Z" stroke="currentColor"></path>'
+export const AUDIT_ICON = '<path d="M4.2 2.4H9.6L12.4 5.2V12.8C12.4 13.4 11.9 13.8 11.3 13.8H4.2C3.6 13.8 3.2 13.4 3.2 12.8V3.4C3.2 2.8 3.6 2.4 4.2 2.4Z" stroke="currentColor"></path><path d="M9.6 2.4V5.2H12.4" stroke="currentColor"></path><path d="M5.6 8.2H10" stroke="currentColor"></path><path d="M5.6 10.6H8.8" stroke="currentColor"></path>'
+export const DEVICES_ICON = '<rect x="2.2" y="3" width="11.6" height="7.6" rx="1.4" stroke="currentColor"></rect><path d="M6 13H10" stroke="currentColor"></path><path d="M8 10.6V13" stroke="currentColor"></path>'
+export const REFRESH = '<path d="M13.2 8A5.2 5.2 0 1 1 11.7 4.3" stroke="currentColor"></path><path d="M13.2 3V6.6H9.6" stroke="currentColor"></path>'
+export const SETTINGS = '<path d="M2.5 5H13.5" stroke="currentColor"></path><path d="M2.5 11H13.5" stroke="currentColor"></path><circle cx="6" cy="5" r="1.6" fill="currentColor" stroke="none"></circle><circle cx="10.2" cy="11" r="1.6" fill="currentColor" stroke="none"></circle>'
+export const ARROW_LEFT = '<path d="M9.8 3.5L5.2 8L9.8 12.5" stroke="currentColor"></path>'
 
 /** StateDot ongoing spinner (viewBox 24), StateDot.tsx. */
 export function stateSpinner() {

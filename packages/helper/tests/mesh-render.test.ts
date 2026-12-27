@@ -424,10 +424,25 @@ describe('interconnect access-log view (FR-5)', () => {
   })
 
   it('exits auditView on bookmark open, refreshes active audit view, and surfaces errors via toast', () => {
-    assert.match(mesh, /async function applyOpenTarget[\s\S]*?state\.auditView = false/)
+    assert.match(mesh, /async function applyOpenTarget[\s\S]*?state\.auditView = false[\s\S]*?state\.memoryView = false/)
     assert.match(mesh, /els\.refresh\.addEventListener\('click'[\s\S]*?state\.auditView[\s\S]*?loadAudit\(\)/)
     assert.match(mesh, /async function loadAudit\(\)[\s\S]*?const seq = \+\+auditSeq[\s\S]*?if \(seq !== auditSeq\) return[\s\S]*?toast\(errorText\(error\)\)/)
     assert.match(mesh, /async function clearAudit\(\)[\s\S]*?auditSeq \+= 1[\s\S]*?toast\(errorText\(error\)\)/)
+  })
+
+  it('ships explicit segmented navigation tabs, back links, and clean CSS tokens', () => {
+    assert.match(html, /id="mesh-devices-tab"/)
+    assert.match(html, /id="mesh-memory-toggle"/)
+    assert.match(html, /id="mesh-audit-toggle"/)
+    assert.match(html, /id="mesh-memory-back"/)
+    assert.match(html, /id="mesh-audit-back"/)
+    assert.match(css, /\.mesh-nav\s*\{/)
+    assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/)
+    assert.equal(/var\(--(?:border|muted|accent|bg)\b/.test(css), false)
+    assert.match(mesh, /function setView\(nextView\)/)
+    assert.match(mesh, /if \(payload\.view === 'devices' \|\| payload\.view === 'audit' \|\| payload\.view === 'memory'\)/)
+    assert.match(main, /meshOpenTarget = target \?\? \{ view: 'devices' \}/)
+    assert.equal(mesh.includes('innerHTML'), false)
   })
 })
 

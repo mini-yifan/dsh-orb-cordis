@@ -11,71 +11,111 @@
   </head>
   <body>
     <header id="mesh-top">
-      <div class="mesh-brand">
-        <span id="mesh-title">互联</span>
+      <div class="mesh-brand-group">
+        <button id="mesh-home" type="button" class="mesh-brand" title="返回设备会话">
+          <span id="mesh-brand-icon" class="mesh-brand-icon" aria-hidden="true"></span>
+          <span id="mesh-title">互联</span>
+        </button>
+        <div class="mesh-status" role="status">
+          <span id="mesh-dot" class="mesh-dot" aria-hidden="true"></span>
+          <span id="mesh-summary"></span>
+        </div>
       </div>
-      <div class="mesh-status" role="status">
-        <span id="mesh-summary"></span>
-        <span id="mesh-dot" class="mesh-dot" aria-hidden="true"></span>
-      </div>
+      <nav class="mesh-nav" role="tablist" aria-label="视图切换">
+        <button id="mesh-devices-tab" type="button" role="tab" data-view="devices" class="is-active" aria-selected="true">设备会话</button>
+        <button id="mesh-memory-toggle" type="button" role="tab" data-view="memory" aria-selected="false">超级记忆</button>
+        <button id="mesh-audit-toggle" type="button" role="tab" data-view="audit" aria-selected="false">访问记录</button>
+      </nav>
       <div class="mesh-actions">
-        <button id="mesh-refresh" type="button" title="刷新设备列表、记忆或访问记录">刷新</button>
-        <button id="mesh-memory-toggle" type="button" title="查看、搜索、添加、编辑或删除跨端同步的超级记忆（一端忘掉，全端真删）">超级记忆</button>
-        <button id="mesh-audit-toggle" type="button" title="查看跨设备文件读写与命令执行记录">访问记录</button>
-        <button id="mesh-settings" type="button" title="打开设置中的「互联」页面">设置</button>
+        <button id="mesh-refresh" type="button" class="mesh-icon-btn" title="刷新设备列表、记忆或访问记录">刷新</button>
+        <button id="mesh-settings" type="button" class="mesh-icon-btn" title="打开设置中的「互联」页面">设置</button>
         <button id="mesh-stop-all" type="button" class="mesh-danger" title="立即停止所有正在运行的跨设备远程任务">停止所有远程任务</button>
       </div>
     </header>
     <p id="mesh-toast" role="status" hidden></p>
     <main>
       <section id="mesh-memory" hidden>
-        <header class="mesh-audit-head">
-          <div>
-            <h2 id="mesh-memory-title">跨端超级记忆</h2>
-            <p id="mesh-memory-subtitle">只同步悬浮球模式（含后台子 Agent）的工作记录与偏好；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。</p>
+        <div class="mesh-subview-inner">
+          <header class="mesh-subview-head">
+            <div class="mesh-subview-lead">
+              <span id="mesh-memory-icon" class="mesh-subview-icon" aria-hidden="true"></span>
+              <div class="mesh-subview-title-block">
+                <div class="mesh-subview-title-row">
+                  <h2 id="mesh-memory-title">跨端超级记忆</h2>
+                  <span class="mesh-tip-wrap is-align-start is-place-bottom">
+                    <button id="mesh-memory-tip-btn" type="button" class="mesh-tip-btn" aria-label="查看跨端超级记忆说明" aria-expanded="false">?</button>
+                    <span id="mesh-memory-subtitle" class="mesh-tip-pop" role="tooltip">只同步悬浮球模式（含后台子 Agent）的工作记录与偏好；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。</span>
+                  </span>
+                  <span id="mesh-memory-count" class="mesh-count-pill">0 条</span>
+                </div>
+                <button id="mesh-memory-back" type="button" class="mesh-back-link">返回设备会话</button>
+              </div>
+            </div>
+            <div class="mesh-mem-head-actions">
+              <button id="mesh-memory-sync" type="button" title="立即与当前在线设备对账同步记忆；若开启离线加密信箱，会同时拉取并焚毁服务器暂存密文">立即同步</button>
+              <button id="mesh-memory-add" type="button" class="mesh-primary" title="手动添加一条常用偏好或项目背景，自动同步到所有在线设备">记一条</button>
+            </div>
+          </header>
+          <div class="mesh-mem-toolbar">
+            <div class="mesh-search-wrap">
+              <span id="mesh-memory-search-icon" class="mesh-search-icon" aria-hidden="true"></span>
+              <input id="mesh-memory-search" type="search" placeholder="搜索标题、摘要、文件名或关键词…">
+            </div>
+            <div id="mesh-memory-filters" class="mesh-seg-filters" role="group" aria-label="筛选类型">
+              <button type="button" data-kind="all" class="is-active">全部</button>
+              <button type="button" data-kind="episode">做过的事</button>
+              <button type="button" data-kind="fact">长期偏好</button>
+            </div>
           </div>
-          <div class="mesh-mem-head-actions">
-            <button id="mesh-memory-sync" type="button" title="立即与当前在线设备对账同步记忆；若开启离线加密信箱，会同时拉取并焚毁服务器暂存密文">立即同步</button>
-            <button id="mesh-memory-add" type="button" class="mesh-primary" title="手动添加一条常用偏好或项目背景，自动同步到所有在线设备">记一条</button>
-          </div>
-        </header>
-        <div class="mesh-mem-toolbar">
-          <input id="mesh-memory-search" type="search" placeholder="搜索标题、摘要、文件名或关键词…">
-          <div id="mesh-memory-filters" class="mesh-audit-filters" role="group" aria-label="筛选类型">
-            <button type="button" data-kind="all" class="is-active">全部</button>
-            <button type="button" data-kind="episode">做过的事</button>
-            <button type="button" data-kind="fact">长期偏好</button>
+          <form id="mesh-memory-form" class="mesh-mem-form" hidden>
+            <div class="mesh-mem-form-head">
+              <span id="mesh-memory-form-title">新增长期记忆</span>
+            </div>
+            <div class="mesh-mem-form-row">
+              <select id="mesh-memory-category" title="选择记忆类别">
+                <option value="note">备忘</option>
+                <option value="preference">偏好</option>
+                <option value="project">项目</option>
+                <option value="profile">个人</option>
+              </select>
+              <input id="mesh-memory-content" type="text" placeholder="例如：汇报喜欢先给三点式结论；或：Q4 方案定稿在周三前">
+              <button type="submit" class="mesh-primary">保存</button>
+              <button id="mesh-memory-cancel" type="button">取消</button>
+            </div>
+          </form>
+          <div id="mesh-memory-list" role="list"></div>
+          <div id="mesh-memory-empty" class="mesh-subview-empty" hidden>
+            <p id="mesh-memory-empty-text">暂无跨端超级记忆。在悬浮球模式下做完任务后会自动提炼同步到这里。</p>
           </div>
         </div>
-        <form id="mesh-memory-form" class="mesh-mem-form" hidden>
-          <select id="mesh-memory-category" title="选择记忆类别">
-            <option value="note">备忘</option>
-            <option value="preference">偏好</option>
-            <option value="project">项目</option>
-            <option value="profile">个人</option>
-          </select>
-          <input id="mesh-memory-content" type="text" placeholder="例如：汇报喜欢先给三点式结论；或：Q4 方案定稿在周三前">
-          <button type="submit" class="mesh-primary">保存</button>
-          <button id="mesh-memory-cancel" type="button">取消</button>
-        </form>
-        <div id="mesh-memory-list" role="list"></div>
-        <p id="mesh-memory-empty" hidden>暂无跨端超级记忆。在悬浮球模式下做完任务后会自动提炼同步到这里。</p>
       </section>
       <section id="mesh-audit" hidden>
-        <header class="mesh-audit-head">
-          <div>
-            <h2 id="mesh-audit-title">互联访问记录</h2>
-            <p id="mesh-audit-subtitle">只记录时间、设备、任务目的、操作与结果，不保存文件内容。</p>
+        <div class="mesh-subview-inner">
+          <header class="mesh-subview-head">
+            <div class="mesh-subview-lead">
+              <span id="mesh-audit-icon" class="mesh-subview-icon" aria-hidden="true"></span>
+              <div class="mesh-subview-title-block">
+                <div class="mesh-subview-title-row">
+                  <h2 id="mesh-audit-title">互联访问记录</h2>
+                  <span class="mesh-tip-wrap is-align-start is-place-bottom">
+                    <button id="mesh-audit-tip-btn" type="button" class="mesh-tip-btn" aria-label="查看访问记录说明" aria-expanded="false">?</button>
+                    <span id="mesh-audit-subtitle" class="mesh-tip-pop" role="tooltip">只记录时间、设备、任务目的、操作与结果，不保存文件内容。</span>
+                  </span>
+                  <span id="mesh-audit-count" class="mesh-count-pill">0 条</span>
+                </div>
+                <button id="mesh-audit-back" type="button" class="mesh-back-link">返回设备会话</button>
+              </div>
+            </div>
+            <button id="mesh-audit-clear" type="button" class="mesh-danger">清空</button>
+          </header>
+          <div id="mesh-audit-filters" class="mesh-seg-filters" role="group" aria-label="筛选方向">
+            <button type="button" data-direction="all" class="is-active">全部</button>
+            <button type="button" data-direction="outbound">本机访问其他设备</button>
+            <button type="button" data-direction="inbound">其他设备访问本机</button>
           </div>
-          <button id="mesh-audit-clear" type="button" class="mesh-danger">清空</button>
-        </header>
-        <div id="mesh-audit-filters" class="mesh-audit-filters" role="group" aria-label="筛选方向">
-          <button type="button" data-direction="all" class="is-active">全部</button>
-          <button type="button" data-direction="outbound">本机访问其他设备</button>
-          <button type="button" data-direction="inbound">其他设备访问本机</button>
+          <div id="mesh-audit-list" role="list"></div>
+          <p id="mesh-audit-empty" class="mesh-subview-empty" hidden>暂无互联访问记录。</p>
         </div>
-        <div id="mesh-audit-list" role="list"></div>
-        <p id="mesh-audit-empty" hidden>暂无互联访问记录。</p>
       </section>
       <aside id="mesh-side">
         <div id="mesh-tree" role="tree" aria-label="设备、工作区与会话"></div>

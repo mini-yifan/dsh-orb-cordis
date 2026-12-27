@@ -126,7 +126,7 @@ let meshWin: BrowserWindow | undefined
  */
 type MeshOpenRequest =
   | { readonly nodeId: string; readonly sessionId: string }
-  | { readonly view: 'audit' | 'memory' }
+  | { readonly view: 'devices' | 'audit' | 'memory' }
 
 let meshOpenTarget: MeshOpenRequest | undefined
 let tccWait: ((status: unknown) => void) | undefined
@@ -519,7 +519,7 @@ function sendMeshOpenTarget(window: BrowserWindow): void {
  * always-on-top transparent ball. One instance is kept; a second menu click focuses it.
  */
 function openMeshWindow(target?: MeshOpenRequest): void {
-  if (target !== undefined) meshOpenTarget = target
+  meshOpenTarget = target ?? { view: 'devices' }
   if (meshWin && !meshWin.isDestroyed()) {
     if (!meshWin.isVisible()) meshWin.show()
     meshWin.focus()
@@ -632,7 +632,7 @@ function connect(attempt: number): void {
 }
 
 function readMeshOpenTarget(record: Record<string, unknown>): MeshOpenRequest | undefined {
-  if (record.view === 'audit' || record.view === 'memory') return { view: record.view }
+  if (record.view === 'devices' || record.view === 'audit' || record.view === 'memory') return { view: record.view }
   if (typeof record.nodeId !== 'string' || typeof record.sessionId !== 'string') return undefined
   if (record.nodeId === '' || record.sessionId === '' || record.nodeId.length > 80 || record.sessionId.length > 80) return undefined
   return { nodeId: record.nodeId, sessionId: record.sessionId }
