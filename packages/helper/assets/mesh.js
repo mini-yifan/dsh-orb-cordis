@@ -118,6 +118,13 @@ const els = {
   memoryCategory: document.getElementById('mesh-memory-category'),
   memoryContent: document.getElementById('mesh-memory-content'),
   memoryCancel: document.getElementById('mesh-memory-cancel'),
+  memoryCore: document.getElementById('mesh-memory-core'),
+  memoryCoreTitle: document.getElementById('mesh-memory-core-title'),
+  memoryCoreDesc: document.getElementById('mesh-memory-core-desc'),
+  memoryCoreAdd: document.getElementById('mesh-memory-core-add'),
+  memoryCoreList: document.getElementById('mesh-memory-core-list'),
+  memoryWorkHead: document.getElementById('mesh-memory-work-head'),
+  memoryWorkTitle: document.getElementById('mesh-memory-work-title'),
   memoryList: document.getElementById('mesh-memory-list'),
   memoryEmpty: document.getElementById('mesh-memory-empty'),
   memoryEmptyText: document.getElementById('mesh-memory-empty-text'),
@@ -757,12 +764,21 @@ function renderChrome() {
   if (els.memoryTitle) els.memoryTitle.textContent = t('跨端超级记忆', 'Cross-device Super Memory')
   if (els.memorySubtitle) {
     els.memorySubtitle.textContent = t(
-      '只同步悬浮球模式（含后台子 Agent）的工作记录与偏好；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。',
-      'Only syncs floating-orb work (including sub-agents) and preferences; zero server storage by default. Forgetting on any device permanently deletes everywhere.',
+      '聚焦跨端工作记录并过滤琐碎闲聊，同时仅在本人明确说出时保存长期画像与习惯；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。',
+      'Focuses on cross-device work episodes while filtering idle chit-chat, and keeps only explicitly stated profile and habit facts. Zero server storage by default; forgetting permanently deletes everywhere.',
     )
   }
   if (els.memorySync) els.memorySync.textContent = t('立即同步', 'Sync now')
   if (els.memoryAdd) els.memoryAdd.textContent = t('记一条', 'Add memory')
+  if (els.memoryCoreTitle) els.memoryCoreTitle.textContent = t('常驻个人画像与习惯', 'Core profile & habits')
+  if (els.memoryCoreDesc) {
+    els.memoryCoreDesc.textContent = t(
+      '以下内容会常驻提供给 AI，记住你的名字、称呼、职业与习惯；随时可改或忘掉。',
+      'Pinned in context so the AI remembers your name, preferred address, role, and habits. Edit or forget anytime.',
+    )
+  }
+  if (els.memoryCoreAdd) els.memoryCoreAdd.textContent = t('添加画像/习惯', 'Add profile/habit')
+  if (els.memoryWorkTitle) els.memoryWorkTitle.textContent = t('跨端工作记录与项目记忆', 'Cross-device work & project notes')
   if (els.memorySearch) els.memorySearch.placeholder = t('搜索标题、摘要、文件名或关键词…', 'Search title, summary, filename, or keyword…')
   if (els.memoryCancel) els.memoryCancel.textContent = t('取消', 'Cancel')
   if (els.memoryEmptyText) {
@@ -772,13 +788,13 @@ function renderChrome() {
     )
   }
   if (els.memoryFilters) {
-    const memLabels = { all: t('全部', 'All'), episode: t('做过的事', 'Episodes'), fact: t('长期偏好', 'Preferences') }
+    const memLabels = { all: t('全部', 'All'), episode: t('做过的事', 'Episodes'), fact: t('画像与偏好', 'Profile & facts') }
     for (const button of els.memoryFilters.querySelectorAll('button')) {
       button.textContent = memLabels[button.dataset.kind] ?? button.dataset.kind
     }
   }
   if (els.memoryCategory) {
-    const catLabels = { note: t('备忘', 'Note'), preference: t('偏好', 'Preference'), project: t('项目', 'Project'), profile: t('个人', 'Profile') }
+    const catLabels = { note: t('备忘', 'Note'), preference: t('偏好习惯', 'Preference'), project: t('项目', 'Project'), profile: t('个人画像', 'Profile') }
     for (const opt of els.memoryCategory.querySelectorAll('option')) {
       opt.textContent = catLabels[opt.value] ?? opt.value
     }
@@ -1218,9 +1234,9 @@ let editingMemory = null
 
 const MEMORY_CATEGORY_LABELS = {
   note: () => t('备忘', 'Note'),
-  preference: () => t('偏好', 'Preference'),
+  preference: () => t('偏好习惯', 'Preference'),
   project: () => t('项目', 'Project'),
-  profile: () => t('个人', 'Profile'),
+  profile: () => t('个人画像', 'Profile'),
 }
 
 function closeAllTips() {
@@ -1258,6 +1274,102 @@ async function loadMemories() {
   }
 }
 
+function isCoreProfileItem(item) {
+  return item.kind === 'fact' && (item.category === 'profile' || item.category === 'preference')
+}
+
+function openAddMemoryForm(defaultCategory = 'note') {
+  editingMemory = null
+  els.memoryForm.hidden = false
+  if (els.memoryFormTitle) {
+    els.memoryFormTitle.textContent = defaultCategory === 'profile'
+      ? t('添加常驻画像或习惯', 'Add core profile or habit')
+      : t('新增长期记忆', 'Add long-term memory')
+  }
+  els.memoryCategory.hidden = false
+  els.memoryCategory.value = defaultCategory
+  els.memoryContent.value = ''
+  els.memoryContent.focus()
+}
+
+function buildMemoryCard(item, { isCore = false } = {}) {
+  const card = element('div', isCore ? 'mesh-mem-card is-core' : 'mesh-mem-card')
+  card.setAttribute('role', 'listitem')
+  const head = element('div', 'mesh-mem-card-head')
+  head.append(
+    element('span', 'mesh-mem-badge is-device', item.originDeviceName || item.originNodeId || t('本机', 'Local')),
+    element(
+      'span',
+      `mesh-mem-badge ${item.kind === 'episode' ? 'is-episode' : (isCore ? 'is-core' : 'is-fact')}`,
+      item.kind === 'episode'
+        ? t('做过的事', 'Episode')
+        : (isCore ? t('常驻画像', 'Pinned profile') : t('长期记忆', 'Fact')),
+    ),
+  )
+  if (item.kind === 'fact' && typeof item.category === 'string' && item.category !== '') {
+    const catLabel = (MEMORY_CATEGORY_LABELS[item.category] ?? (() => item.category))()
+    head.append(element('span', 'mesh-mem-badge', catLabel))
+  }
+  head.append(element('span', 'mesh-mem-time', new Date(item.updatedAt || Date.now()).toLocaleString(zh() ? 'zh-CN' : 'en')))
+  card.append(head)
+  if (item.kind === 'episode') {
+    const titleText = String(item.title ?? '').trim()
+    const summaryText = String(item.summary ?? '').trim()
+    if (titleText !== '') card.append(element('h3', 'mesh-mem-title', titleText))
+    if (summaryText !== '') card.append(element('p', 'mesh-mem-summary', summaryText))
+    if (Array.isArray(item.tags) && item.tags.length > 0) {
+      const tagsRow = element('div', 'mesh-mem-tags')
+      for (const tag of item.tags) {
+        if (typeof tag === 'string' && tag.trim() !== '') tagsRow.append(element('span', 'mesh-mem-tag', tag.trim()))
+      }
+      if (tagsRow.childElementCount > 0) card.append(tagsRow)
+    }
+    if (Array.isArray(item.artifacts) && item.artifacts.length > 0) {
+      const filesRow = element('div', 'mesh-mem-files')
+      for (const art of item.artifacts) {
+        const backed = art.backup && art.backup.deviceName
+        const badge = element(
+          'span',
+          backed ? 'mesh-mem-badge is-backed' : 'mesh-mem-badge',
+          backed ? `✓ ${art.fileName} (${t('已备份至', 'Backed up to')} ${art.backup.deviceName})` : `${art.fileName} (${t('未备份', 'Not backed up')})`,
+        )
+        filesRow.append(badge)
+      }
+      card.append(filesRow)
+    }
+  } else {
+    card.append(element('p', 'mesh-mem-summary', String(item.content || '')))
+  }
+  const actions = element('div', 'mesh-mem-actions')
+  const editBtn = element('button', '', t('编辑', 'Edit'))
+  editBtn.title = t('修改这条记忆内容并同步到其他设备', 'Edit and sync to all devices')
+  editBtn.addEventListener('click', () => {
+    editingMemory = item
+    els.memoryForm.hidden = false
+    if (els.memoryFormTitle) {
+      els.memoryFormTitle.textContent = item.kind === 'episode'
+        ? t('编辑工作记录摘要', 'Edit episode summary')
+        : t('编辑长期记忆', 'Edit fact')
+    }
+    els.memoryCategory.hidden = item.kind !== 'fact'
+    if (item.kind === 'fact') els.memoryCategory.value = item.category || 'note'
+    els.memoryContent.value = item.kind === 'episode' ? (item.summary || '') : (item.content || '')
+    els.memoryContent.focus()
+  })
+  const delBtn = element('button', 'mesh-danger', t('忘掉', 'Forget'))
+  delBtn.title = t('从所有已互联设备永久删除这条记忆（不会复活）', 'Permanently delete across all devices')
+  delBtn.addEventListener('click', async () => {
+    const hasBackup = item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.some((a) => a.backup)
+    const deleteBackup = hasBackup ? window.confirm(t('是否同时删除备份设备上的对应文件副本？（点「取消」则仅忘掉记忆，保留文件）', 'Also delete linked backup copies on the backup device?')) : false
+    await request('DELETE', `/memory/items/${item.kind}/${encodeURIComponent(item.id)}?deleteBackup=${deleteBackup}`)
+    toast(t('已忘掉并同步删除', 'Forgotten across devices'))
+    void loadMemories()
+  })
+  actions.append(editBtn, delBtn)
+  card.append(actions)
+  return card
+}
+
 function renderMemory() {
   const open = state.memoryView === true
   document.body.classList.toggle('memory-view', open)
@@ -1273,82 +1385,23 @@ function renderMemory() {
   for (const btn of els.memoryFilters.querySelectorAll('button')) {
     btn.classList.toggle('is-active', btn.dataset.kind === memoryKind)
   }
+  const showCore = memoryKind === 'all' || memoryKind === 'fact'
+  const coreItems = showCore ? memoryItems.filter(isCoreProfileItem) : []
+  const otherItems = showCore ? memoryItems.filter((item) => !isCoreProfileItem(item)) : memoryItems
+
+  if (els.memoryCoreList) els.memoryCoreList.replaceChildren()
+  if (els.memoryCore) els.memoryCore.hidden = coreItems.length === 0
+  for (const item of coreItems) {
+    els.memoryCoreList?.append(buildMemoryCard(item, { isCore: true }))
+  }
+  if (els.memoryWorkHead) {
+    els.memoryWorkHead.hidden = !(coreItems.length > 0 && otherItems.length > 0)
+  }
+
   els.memoryList.replaceChildren()
   els.memoryEmpty.hidden = memoryItems.length > 0
-  for (const item of memoryItems) {
-    const card = element('div', 'mesh-mem-card')
-    card.setAttribute('role', 'listitem')
-    const head = element('div', 'mesh-mem-card-head')
-    head.append(
-      element('span', 'mesh-mem-badge is-device', item.originDeviceName || item.originNodeId || t('本机', 'Local')),
-      element(
-        'span',
-        `mesh-mem-badge ${item.kind === 'episode' ? 'is-episode' : 'is-fact'}`,
-        item.kind === 'episode' ? t('做过的事', 'Episode') : t('长期偏好', 'Preference'),
-      ),
-    )
-    if (item.kind === 'fact' && typeof item.category === 'string' && item.category !== '') {
-      const catLabel = (MEMORY_CATEGORY_LABELS[item.category] ?? (() => item.category))()
-      head.append(element('span', 'mesh-mem-badge', catLabel))
-    }
-    head.append(element('span', 'mesh-mem-time', new Date(item.updatedAt || Date.now()).toLocaleString(zh() ? 'zh-CN' : 'en')))
-    card.append(head)
-    if (item.kind === 'episode') {
-      const titleText = String(item.title ?? '').trim()
-      const summaryText = String(item.summary ?? '').trim()
-      if (titleText !== '') card.append(element('h3', 'mesh-mem-title', titleText))
-      if (summaryText !== '') card.append(element('p', 'mesh-mem-summary', summaryText))
-      if (Array.isArray(item.tags) && item.tags.length > 0) {
-        const tagsRow = element('div', 'mesh-mem-tags')
-        for (const tag of item.tags) {
-          if (typeof tag === 'string' && tag.trim() !== '') tagsRow.append(element('span', 'mesh-mem-tag', tag.trim()))
-        }
-        if (tagsRow.childElementCount > 0) card.append(tagsRow)
-      }
-      if (Array.isArray(item.artifacts) && item.artifacts.length > 0) {
-        const filesRow = element('div', 'mesh-mem-files')
-        for (const art of item.artifacts) {
-          const backed = art.backup && art.backup.deviceName
-          const badge = element(
-            'span',
-            backed ? 'mesh-mem-badge is-backed' : 'mesh-mem-badge',
-            backed ? `✓ ${art.fileName} (${t('已备份至', 'Backed up to')} ${art.backup.deviceName})` : `${art.fileName} (${t('未备份', 'Not backed up')})`,
-          )
-          filesRow.append(badge)
-        }
-        card.append(filesRow)
-      }
-    } else {
-      card.append(element('p', 'mesh-mem-summary', String(item.content || '')))
-    }
-    const actions = element('div', 'mesh-mem-actions')
-    const editBtn = element('button', '', t('编辑', 'Edit'))
-    editBtn.title = t('修改这条记忆内容并同步到其他设备', 'Edit and sync to all devices')
-    editBtn.addEventListener('click', () => {
-      editingMemory = item
-      els.memoryForm.hidden = false
-      if (els.memoryFormTitle) {
-        els.memoryFormTitle.textContent = item.kind === 'episode'
-          ? t('编辑工作记录摘要', 'Edit episode summary')
-          : t('编辑长期偏好', 'Edit preference')
-      }
-      els.memoryCategory.hidden = item.kind !== 'fact'
-      if (item.kind === 'fact') els.memoryCategory.value = item.category || 'note'
-      els.memoryContent.value = item.kind === 'episode' ? (item.summary || '') : (item.content || '')
-      els.memoryContent.focus()
-    })
-    const delBtn = element('button', 'mesh-danger', t('忘掉', 'Forget'))
-    delBtn.title = t('从所有已互联设备永久删除这条记忆（不会复活）', 'Permanently delete across all devices')
-    delBtn.addEventListener('click', async () => {
-      const hasBackup = item.kind === 'episode' && Array.isArray(item.artifacts) && item.artifacts.some((a) => a.backup)
-      const deleteBackup = hasBackup ? window.confirm(t('是否同时删除备份设备上的对应文件副本？（点「取消」则仅忘掉记忆，保留文件）', 'Also delete linked backup copies on the backup device?')) : false
-      await request('DELETE', `/memory/items/${item.kind}/${encodeURIComponent(item.id)}?deleteBackup=${deleteBackup}`)
-      toast(t('已忘掉并同步删除', 'Forgotten across devices'))
-      void loadMemories()
-    })
-    actions.append(editBtn, delBtn)
-    card.append(actions)
-    els.memoryList.append(card)
+  for (const item of otherItems) {
+    els.memoryList.append(buildMemoryCard(item))
   }
 }
 
@@ -1379,14 +1432,8 @@ els.memorySync?.addEventListener('click', async () => {
     toast(errorText(error))
   }
 })
-els.memoryAdd?.addEventListener('click', () => {
-  editingMemory = null
-  els.memoryForm.hidden = false
-  if (els.memoryFormTitle) els.memoryFormTitle.textContent = t('新增长期记忆', 'Add long-term memory')
-  els.memoryCategory.hidden = false
-  els.memoryContent.value = ''
-  els.memoryContent.focus()
-})
+els.memoryAdd?.addEventListener('click', () => { openAddMemoryForm('note') })
+els.memoryCoreAdd?.addEventListener('click', () => { openAddMemoryForm('profile') })
 els.memoryCancel?.addEventListener('click', () => {
   editingMemory = null
   els.memoryForm.hidden = true

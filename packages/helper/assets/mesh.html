@@ -44,7 +44,7 @@
                   <h2 id="mesh-memory-title">跨端超级记忆</h2>
                   <span class="mesh-tip-wrap is-align-start is-place-bottom">
                     <button id="mesh-memory-tip-btn" type="button" class="mesh-tip-btn" aria-label="查看跨端超级记忆说明" aria-expanded="false">?</button>
-                    <span id="mesh-memory-subtitle" class="mesh-tip-pop" role="tooltip">只同步悬浮球模式（含后台子 Agent）的工作记录与偏好；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。</span>
+                    <span id="mesh-memory-subtitle" class="mesh-tip-pop" role="tooltip">聚焦跨端工作记录并过滤琐碎闲聊，同时仅在本人明确说出时保存长期画像与习惯；默认服务器 0 落盘。在任意设备点「忘掉」，全端真删且不会复活。</span>
                   </span>
                   <span id="mesh-memory-count" class="mesh-count-pill">0 条</span>
                 </div>
@@ -64,7 +64,7 @@
             <div id="mesh-memory-filters" class="mesh-seg-filters" role="group" aria-label="筛选类型">
               <button type="button" data-kind="all" class="is-active">全部</button>
               <button type="button" data-kind="episode">做过的事</button>
-              <button type="button" data-kind="fact">长期偏好</button>
+              <button type="button" data-kind="fact">画像与偏好</button>
             </div>
           </div>
           <form id="mesh-memory-form" class="mesh-mem-form" hidden>
@@ -83,6 +83,19 @@
               <button id="mesh-memory-cancel" type="button">取消</button>
             </div>
           </form>
+          <section id="mesh-memory-core" class="mesh-mem-core-section" hidden>
+            <div class="mesh-mem-section-head">
+              <div class="mesh-mem-section-copy">
+                <h3 id="mesh-memory-core-title" class="mesh-mem-section-title">常驻个人画像与习惯</h3>
+                <p id="mesh-memory-core-desc" class="mesh-mem-section-desc">以下内容会常驻提供给 AI，记住你的名字、称呼、职业与习惯；随时可改或忘掉。</p>
+              </div>
+              <button id="mesh-memory-core-add" type="button" class="mesh-mem-core-add-btn">添加画像/习惯</button>
+            </div>
+            <div id="mesh-memory-core-list" class="mesh-mem-card-stack" role="list"></div>
+          </section>
+          <div id="mesh-memory-work-head" class="mesh-mem-section-head is-work" hidden>
+            <h3 id="mesh-memory-work-title" class="mesh-mem-section-title">跨端工作记录与项目记忆</h3>
+          </div>
           <div id="mesh-memory-list" role="list"></div>
           <div id="mesh-memory-empty" class="mesh-subview-empty" hidden>
             <p id="mesh-memory-empty-text">暂无跨端超级记忆。在悬浮球模式下做完任务后会自动提炼同步到这里。</p>

@@ -444,6 +444,23 @@ describe('interconnect access-log view (FR-5)', () => {
     assert.match(main, /meshOpenTarget = target \?\? \{ view: 'devices' \}/)
     assert.equal(mesh.includes('innerHTML'), false)
   })
+
+  it('pins core profile and preference facts at the top of Super Memory without innerHTML', () => {
+    assert.match(html, /id="mesh-memory-core"/)
+    assert.match(html, /id="mesh-memory-core-list"/)
+    assert.match(html, /id="mesh-memory-core-add"/)
+    assert.match(html, /id="mesh-memory-work-head"/)
+    assert.match(html, /常驻个人画像与习惯/)
+    assert.match(html, /画像与偏好/)
+    assert.match(css, /\.mesh-mem-core-section\s*\{/)
+    assert.match(css, /\.mesh-mem-card\.is-core\s*\{/)
+    assert.match(css, /\.mesh-mem-badge\.is-core\s*\{/)
+    assert.match(mesh, /function isCoreProfileItem\(item\)/)
+    assert.match(mesh, /function openAddMemoryForm\(defaultCategory = 'note'\)/)
+    assert.match(mesh, /els\.memoryCoreAdd\?\.addEventListener\('click', \(\) => \{ openAddMemoryForm\('profile'\) \}\)/)
+    assert.equal(/var\(--(?:border|muted|accent|bg)\b/.test(css), false)
+    assert.equal(mesh.includes('innerHTML'), false)
+  })
 })
 
 describe('mesh preload', () => {

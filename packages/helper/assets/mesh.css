@@ -1289,6 +1289,68 @@ body.memory-view #mesh-audit {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--mesh-accent) 15%, transparent);
 }
 
+/* Pinned core profile & habits section */
+.mesh-mem-core-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border: 1px solid color-mix(in srgb, var(--mesh-accent) 30%, var(--mesh-line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--mesh-accent) 5%, var(--mesh-card));
+}
+
+.mesh-mem-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mesh-mem-section-head.is-work {
+  margin: 6px 0 8px;
+}
+
+.mesh-mem-section-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mesh-mem-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.mesh-mem-section-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mesh-muted);
+}
+
+.mesh-mem-core-add-btn {
+  flex: none;
+  padding: 5px 11px;
+  border: 1px solid color-mix(in srgb, var(--mesh-accent) 35%, var(--mesh-line-strong));
+  border-radius: 8px;
+  background: var(--mesh-card);
+  color: var(--mesh-accent);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mesh-mem-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* Memory cards */
 #mesh-memory-list,
 #mesh-audit-list {
@@ -1307,6 +1369,15 @@ body.memory-view #mesh-audit {
   border-radius: 14px;
   background: var(--mesh-card);
   transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.mesh-mem-card.is-core {
+  border-color: color-mix(in srgb, var(--mesh-accent) 26%, var(--mesh-line));
+}
+
+.mesh-mem-badge.is-core {
+  color: var(--mesh-accent);
+  background: color-mix(in srgb, var(--mesh-accent) 12%, transparent);
 }
 
 .mesh-mem-card:hover,
