@@ -1078,11 +1078,11 @@ class PluginMeshService implements MeshService {
   }
 
   memoryStatus(): unknown {
-    return typeof this.plugin.memoryStatus === 'function' ? this.plugin.memoryStatus() : { prefs: { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }, episodeCount: 0, factCount: 0, pendingMailboxCount: 0, syncing: false, serverStorageMode: 'zero-storage' }
+    return typeof this.plugin.memoryStatus === 'function' ? this.plugin.memoryStatus() : { prefs: { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }, episodeCount: 0, factCount: 0, pendingMailboxCount: 0, syncing: false, serverStorageMode: 'zero-storage' }
   }
 
   memoryPrefs(): unknown {
-    return typeof this.plugin.memoryPrefs === 'function' ? this.plugin.memoryPrefs() : { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }
+    return typeof this.plugin.memoryPrefs === 'function' ? this.plugin.memoryPrefs() : { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }
   }
 
   updateMemoryPrefs(patch: unknown): unknown {

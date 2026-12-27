@@ -1847,6 +1847,9 @@ describe('settings section', () => {
     const mailboxSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '离线加密暂存信箱')[0]
     assert.ok(mailboxSwitch)
     assert.equal(mailboxSwitch.props['aria-checked'], 'false')
+    // Sub-switch state labels render properly (text.voiceOn / text.voiceOff).
+    const subStates = find(view, (node) => node.props?.className === 'dsh-orb-set-panel-state').map((node) => node.children?.[0])
+    assert.deepEqual(subStates, ['已关闭', '已开启'])
     mailboxSwitch.props.onClick()
     await settle()
     view = page.renderMesh()
@@ -1900,6 +1903,41 @@ describe('settings section', () => {
     const backupCalls = page.calls.filter((call) => call.path === '/.dsh-orb/mesh/backup/prefs')
     assert.deepEqual(JSON.parse(backupCalls[0].options.body), { enabled: true })
     assert.deepEqual(JSON.parse(backupCalls[1].options.body), { targetNodeId: 'node-company' })
+  })
+
+  it('defaults Super Memory to ON when prefs.enabled is omitted', async () => {
+    const local = { nodeId: 'node-local', name: '书房 Mac', platform: 'darwin', online: true, hostDeviceId: 'h', clientDeviceId: 'c' }
+    const page = loadSection({
+      answer(path) {
+        if (path === '/.dsh-orb/mesh/memory/status') {
+          return json({
+            prefs: { offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false },
+            episodeCount: 0,
+            factCount: 0,
+            pendingMailboxCount: 0,
+            serverStorageMode: 'zero-storage',
+          })
+        }
+        return undefined
+      },
+    })
+    page.setMeshStatus({
+      paired: true,
+      server: { url: 'https://YOUR_SERVER_IP:443', fp: MESH_FP },
+      node: local,
+      connection: 'connected',
+      peersOnline: 1,
+      peersTotal: 2,
+    })
+    page.setMeshNodes([local, ...peerNodes])
+    page.reset()
+    let view = page.renderMesh()
+    await page.flush()
+    view = page.renderMesh()
+    const memSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '开启跨端超级记忆')[0]
+    assert.ok(memSwitch)
+    assert.equal(memSwitch.props['aria-checked'], 'true')
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('打开超级记忆本')).length, 1)
   })
 
   it('builds the same pairing string from the manual fields', async () => {

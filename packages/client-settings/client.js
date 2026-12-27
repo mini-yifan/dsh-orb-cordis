@@ -1756,7 +1756,7 @@ window.__ModuleLoader__.load({
       const selfId = snap && snap.node ? snap.node.nodeId : ''
       const backupPeers = state.nodes.filter((n) => n && n.self !== true && n.nodeId !== selfId)
 
-      const memOn = memPrefs.enabled === true
+      const memOn = memPrefs.enabled !== false
       const bkOn = bkPrefs.enabled === true
       const selectedBackupNode = backupPeers.find((n) => n && n.nodeId === bkPrefs.targetNodeId)
       const memSubtitle = memOn
@@ -1791,7 +1791,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dsh-orb-mesh-setting-row' },
               labelWithTip(text.mesh.memoryMailbox, 'memory.mailbox', text.mesh.memoryMailboxHint, { align: 'start' }),
               h('div', { className: 'dsh-orb-set-panel-switch' },
-                h('span', { className: 'dsh-orb-set-panel-state' }, memPrefs.offlineMailboxEnabled ? text.mesh.voiceOn : text.mesh.voiceOff),
+                h('span', { className: 'dsh-orb-set-panel-state' }, memPrefs.offlineMailboxEnabled ? text.voiceOn : text.voiceOff),
                 h(Toggle, {
                   checked: memPrefs.offlineMailboxEnabled === true,
                   label: text.mesh.memoryMailbox,
@@ -1801,7 +1801,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dsh-orb-mesh-setting-row' },
               labelWithTip(text.mesh.memorySmartPeek, 'memory.smartpeek', text.mesh.memorySmartPeekHint, { align: 'start' }),
               h('div', { className: 'dsh-orb-set-panel-switch' },
-                h('span', { className: 'dsh-orb-set-panel-state' }, memPrefs.smartPeekEnabled ? text.mesh.voiceOn : text.mesh.voiceOff),
+                h('span', { className: 'dsh-orb-set-panel-state' }, memPrefs.smartPeekEnabled ? text.voiceOn : text.voiceOff),
                 h(Toggle, {
                   checked: memPrefs.smartPeekEnabled === true,
                   label: text.mesh.memorySmartPeek,

@@ -666,11 +666,11 @@ async function handleMesh(
       return
     }
     if (method === 'GET' && rest === '/memory/status') {
-      sendJson(res, 200, await mesh.memoryStatus?.() ?? { prefs: { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }, episodeCount: 0, factCount: 0, pendingMailboxCount: 0, syncing: false, serverStorageMode: 'zero-storage' })
+      sendJson(res, 200, await mesh.memoryStatus?.() ?? { prefs: { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }, episodeCount: 0, factCount: 0, pendingMailboxCount: 0, syncing: false, serverStorageMode: 'zero-storage' })
       return
     }
     if (method === 'GET' && rest === '/memory/prefs') {
-      sendJson(res, 200, await mesh.memoryPrefs?.() ?? { enabled: false, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false })
+      sendJson(res, 200, await mesh.memoryPrefs?.() ?? { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false })
       return
     }
     if (method === 'PUT' && rest === '/memory/prefs') {
