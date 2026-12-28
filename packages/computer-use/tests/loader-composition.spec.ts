@@ -53,7 +53,7 @@ afterEach(async () => {
   root = undefined
 })
 
-function agent(ctx: Context): Agent {
+async function agent(ctx: Context): Promise<Agent> {
   const scope = ctx.plugin(() => {})
   const id = SessionId('computer-use-loader-agent')
   const session = createTestSession(id, undefined, ctx)
@@ -72,7 +72,8 @@ function agent(ctx: Context): Agent {
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }
-  ctx.agents.register(value)
+  ctx.agents.enter(value)
+  await ctx.agents.announce(value, 'startup')
   return value
 }
 
@@ -116,7 +117,7 @@ describe('computer-use real Loader composition', () => {
       'click', 'drag', 'hotkey', 'input_text', 'list_apps', 'long_press', 'long_wait',
       'open_app', 'open_in_browser', 'open_in_finder', 'screenshot', 'scroll', 'wait',
     ])
-    const owner = agent(ctx)
+    const owner = await agent(ctx)
     const result = await executeTestTool(ctx, {
       signal: new AbortController().signal,
       callId: ToolCallId('loader-click'),

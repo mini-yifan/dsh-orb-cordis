@@ -86,10 +86,11 @@ window.__ModuleLoader__.load({
       runtimePreparingTitle: '正在下载悬浮球运行时',
       runtimePreparing: '首次使用需要下载约 124–150 MB 的运行时，完成后悬浮球会自动出现。下载被中断或长时间不动时，点「重新下载」立即接着下。',
       whatsNew: {
-        id: '0.3.4',
-        title: '悬浮球 0.3.4 更新',
-        lead: '0.3.4 修复 DSH 0.3.0-rc.1 模型列表加载问题，并延续 0.3.x 互联与桌面能力：',
+        id: '0.3.5',
+        title: '悬浮球 0.3.5 更新',
+        lead: '0.3.5 新增兼容 DeepSeek Harness 0.4.0-rc.1，完整保留 0.3.x 互联与桌面能力：',
         items: [
+          '兼容 DSH 0.4.0-rc.1（0.3.5）：更新插件依赖范围并基于 DSH 0.4.0-rc.1 完成构建与验证，解决升级 DSH 后提示“此插件与当前 DSH 版本不兼容”的问题。',
           '修复 DSH 0.3.0-rc.1 模型列表（0.3.4）：改为通过 Cordis 服务查询获取 `modelController` 目录并在激活或提供方变更时自动刷新，解决设置页与悬浮球右键菜单显示“没有可用模型”的问题。',
           '兼容 DSH 0.3.0-rc.1（0.3.3）：更新插件依赖范围，适配 `modelController` 模型目录、新版会话事件存储（`plugin:` 可忽略记录）及内置 `pnpm` 路径。',
           '跨设备直连读写与命令（0.3.2）：支持 `remote_fs_*` 与 `remote_exec` 直连工具、审批确认卡及「设置 → 互联」访问记录留痕。',
@@ -456,10 +457,11 @@ window.__ModuleLoader__.load({
       runtimePreparingTitle: 'Downloading the floating-ball runtime',
       runtimePreparing: 'The first launch downloads a ~124–150 MB runtime, then the ball appears on its own. If the download was interrupted or looks stuck, Download again picks it up from where it stopped.',
       whatsNew: {
-        id: '0.3.4',
-        title: 'Floating ball 0.3.4 update',
-        lead: 'Version 0.3.4 fixes model catalog loading on DeepSeek Harness 0.3.0-rc.1 alongside all 0.3.x Interconnect and background desktop features:',
+        id: '0.3.5',
+        title: 'Floating ball 0.3.5 update',
+        lead: 'Version 0.3.5 adds compatibility for DeepSeek Harness 0.4.0-rc.1 alongside all 0.3.x Interconnect and background desktop features:',
         items: [
+          'DSH 0.4.0-rc.1 compatibility (0.3.5): updated peer dependency ranges and verified against DeepSeek Harness 0.4.0-rc.1 so the plugin loads cleanly after upgrading DSH.',
           'DSH 0.3.0-rc.1 model catalog fix (0.3.4): resolves `modelController` via Cordis service lookup and refreshes the ball menu on late activation or provider updates, fixing empty model selectors in Settings and the ball context menu.',
           'DSH 0.3.0-rc.1 compatibility (0.3.3): updated peer dependency ranges, `modelController` catalog lookup, `plugin:` session record writes, and updated bundled `pnpm` runtime path.',
           'Direct cross-device FS & exec (0.3.2): `remote_fs_*` and `remote_exec` tools with approval cards and audit logs in Settings → Interconnect.',
