@@ -77,7 +77,10 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
   ctx.inject?.(['modelController'], () => {
     void runtime.publishChrome()
   })
-  installOrbServices(ctx, store)
+  const remoteInput = installOrbServices(ctx, store, {
+    openAndPin: () => runtime.openAndPin(),
+    insertDraft: (text) => runtime.insertDraft(text),
+  })
   // The official plugin manager mounts after this plugin, so it is read live and an
   // absent one only costs the one-click upgrade: the check and the notice stay.
   const updater = new UpdateChecker({
@@ -141,6 +144,7 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
       detachUpdates()
       detachHistory()
       detachAdapters()
+      remoteInput.dispose?.()
       runtime.halt()
     }
   })

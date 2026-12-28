@@ -179,6 +179,9 @@ contextBridge.exposeInMainWorld('dshOrb', {
   onPin(callback) {
     ipcRenderer.on('orb:pin', () => callback())
   },
+  onRemoteOrb(callback) {
+    ipcRenderer.on('orb:remote-orb', (_event, payload) => callback(payload))
+  },
   onUnpin(callback) {
     ipcRenderer.on('orb:unpin', () => callback())
   },

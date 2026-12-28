@@ -3016,6 +3016,36 @@ function main() {
   })
   api.onReset(() => { stage({ type: 'reset' }) })
   api.onPin?.(() => { void pinFromHost() })
+  api.onRemoteOrb?.((payload) => {
+    if (payload?.action === 'pin') {
+      if (expanded && docked === undefined) {
+        prompt.blur()
+        assignPinned(false)
+        void setExpanded(false, true)
+        return
+      }
+      void showWorkPanel().then(() => { prompt.focus() })
+      return
+    }
+    void showWorkPanel().then(() => {
+      prompt.focus()
+      if (payload?.action === 'draft' && typeof payload.text === 'string' && payload.text !== '') {
+        // Move caret to end of existing draft so remote voice appends cleanly
+        // without auto-submitting (user taps Enter on the remote when ready).
+        const sel = window.getSelection()
+        if (sel) {
+          const range = document.createRange()
+          range.selectNodeContents(prompt)
+          range.collapse(false)
+          sel.removeAllRanges()
+          sel.addRange(range)
+        }
+        insertPlainText(prompt, payload.text)
+        syncComposerHeight()
+        if (typeof api.reportActivity === 'function') api.reportActivity()
+      }
+    })
+  })
   api.onUnpin?.(() => { unpinFromHost() })
   api.onVoiceHold?.((hold) => { applyVoiceHold(hold) })
   api.onVoiceMode?.((mode) => {

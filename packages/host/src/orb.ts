@@ -2000,6 +2000,20 @@ export class OrbRuntime {
     for (const socket of this.sockets) this.send(socket, message)
   }
 
+  /** Expand, unsnap, pin, and focus the desktop floating ball (triggered by remote controller). */
+  openAndPin(): boolean {
+    if (this.sockets.size === 0) return false
+    this.broadcast({ type: 'remote-orb', action: 'pin' })
+    return true
+  }
+
+  /** Expand, pin, focus, and insert draft text into the floating ball composer without submitting. */
+  insertDraft(text: string): boolean {
+    if (this.sockets.size === 0) return false
+    this.broadcast({ type: 'remote-orb', action: 'draft', text })
+    return true
+  }
+
   /**
    * Every chrome handle the connected helpers reported.
    * The Windows observation walk skips these, so the ball never becomes the window the

@@ -154,6 +154,8 @@ let lastAgentItems: unknown[] = []
  * socket. Keep the last value and send it on connect so the host never keeps a stale pin.
  */
 let lastPinned: boolean | undefined
+/** Mirrors the renderer's expanded state so remote collapse avoids stealing focus. */
+let ballExpanded = false
 
 app.on('before-quit', () => {
   quitting = true
@@ -176,6 +178,7 @@ void app.whenReady().then(async () => {
     return { bounds: display.bounds, workArea: display.workArea }
   }, () => screen.getAllDisplays().map((display) => display.bounds))
   win.webContents.on('did-finish-load', () => {
+    ballExpanded = false
     if (win && !win.isVisible()) win.showInactive()
     // The page may have loaded after the last appearance or bookmark change.
     pushAppearance()
@@ -200,7 +203,9 @@ ipcMain.handle('orb:expand', (event, expanded) => {
   if (!fromBall(event) || !placement || typeof expanded !== 'boolean') {
     return { expanded: false, horizontal: 'left', vertical: 'up', docked: undefined, strip: 0 }
   }
-  return placement.setExpanded(expanded)
+  const state = placement.setExpanded(expanded)
+  ballExpanded = state.expanded
+  return state
 })
 
 /**
@@ -719,6 +724,20 @@ function deliver(message: unknown): void {
   }
   if (record.type === 'pin') {
     win.webContents.send('orb:pin')
+    return
+  }
+  if (record.type === 'remote-orb') {
+    const action = (record as { action?: unknown }).action
+    if (action === 'pin' || action === 'draft') {
+      const text = typeof (record as { text?: unknown }).text === 'string'
+        ? (record as { text: string }).text
+        : undefined
+      if (action === 'draft' || !ballExpanded) {
+        win.show()
+        win.focus()
+      }
+      win.webContents.send('orb:remote-orb', { action, ...(text !== undefined ? { text } : {}) })
+    }
     return
   }
   if (record.type === 'unpin') {

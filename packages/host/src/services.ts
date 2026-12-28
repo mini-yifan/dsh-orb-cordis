@@ -4,6 +4,7 @@
 
 import { isAbsolute, relative, resolve } from 'node:path'
 import { isPermissionPreset, type PermissionPreset, type ProfileStore } from './preferences.ts'
+import { createRemoteInputService, type RemoteInputHandler, type RemoteOrbControl } from './remote-input.ts'
 
 interface SessionLike {
   readonly header?: {
@@ -23,13 +24,20 @@ interface ServiceContext {
  * @param ctx - host context. `provide` is called once.
  * @param store - profile preferences.
  */
-export function installOrbServices(ctx: ServiceContext, store: ProfileStore): void {
+export function installOrbServices(
+  ctx: ServiceContext,
+  store: ProfileStore,
+  orbControl?: RemoteOrbControl,
+): RemoteInputHandler {
   ctx.provide('orbCodeAgentModel', {
     currentSelection: () => store.models().background,
   })
   ctx.provide('orbCoordinateMode', {
     currentMode: () => store.coordinateMode(),
   })
+  const remoteInput = createRemoteInputService(process.platform, orbControl)
+  ctx.provide('orbRemoteInput', remoteInput)
+  return remoteInput
 }
 
 /**
