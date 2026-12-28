@@ -2,12 +2,14 @@
  * Floating ball window. The official dsh process owns the session; this process only draws and forwards one socket.
  */
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, screen, shell } from 'electron'
+import { existsSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
 import { createConnection, type Socket } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { MAX_AVATAR_RESPONSE_BYTES, readAvatarChoice, type AvatarChoice } from './avatar.ts'
 import { collectChromeWindowIds, type NativeHandleWindow } from './chrome-windows.ts'
+import { inspectLocalPaths } from './drop-inspect.ts'
 import { AGENT_STRIP_WIDTH, FloatingPlacement, initialWindowBounds } from './geometry.ts'
 import { contextMenuTemplate } from './menu.ts'
 import { attachOverlays, denyWindowPermissions } from './overlays.ts'
@@ -157,8 +159,67 @@ let lastPinned: boolean | undefined
 /** Mirrors the renderer's expanded state so remote collapse avoids stealing focus. */
 let ballExpanded = false
 
+let dropPollTimer: ReturnType<typeof setInterval> | undefined
+let dropEventCursor: number | undefined
+
+function showOsNotification(payload: { title?: unknown; body?: unknown; revealPath?: unknown }): boolean {
+  const title = typeof payload?.title === 'string' && payload.title.trim() !== '' ? payload.title.trim() : 'dsh-orb'
+  const body = typeof payload?.body === 'string' ? payload.body : ''
+  const revealPath = typeof payload?.revealPath === 'string' && payload.revealPath.trim() !== '' ? payload.revealPath.trim() : undefined
+  try {
+    if (typeof Notification === 'function' && Notification.isSupported()) {
+      const note = new Notification({ title, body })
+      if (revealPath) {
+        note.on('click', () => {
+          try {
+            if (existsSync(revealPath)) shell.showItemInFolder?.(revealPath)
+          } catch { /* ignore */ }
+        })
+      }
+      note.show()
+      return true
+    }
+  } catch { /* ignore */ }
+  return false
+}
+
+async function pollDropInbox(): Promise<void> {
+  if (quitting) return
+  try {
+    const since = dropEventCursor ?? 0
+    const res = await meshRequest({ method: 'GET', path: `/drop/events?since=${since}` })
+    if (!res.ok) return
+    const body = res.body as { items?: unknown; cursor?: unknown } | undefined
+    const cursor = typeof body?.cursor === 'number' && Number.isFinite(body.cursor) ? body.cursor : since
+    // First poll only initializes the cursor so historical events never replay on launch.
+    if (dropEventCursor === undefined) {
+      dropEventCursor = cursor
+      return
+    }
+    const items = Array.isArray(body?.items) ? body.items : []
+    dropEventCursor = Math.max(dropEventCursor, cursor)
+    for (const raw of items) {
+      if (raw === null || typeof raw !== 'object') continue
+      const ev = raw as Record<string, unknown>
+      const sender = typeof ev.senderDeviceName === 'string' && ev.senderDeviceName.trim() !== '' ? ev.senderDeviceName.trim() : '其他设备'
+      const label = typeof ev.label === 'string' && ev.label.trim() !== '' ? ev.label.trim() : `${Number(ev.itemCount ?? 1)} 个文件`
+      const savedPaths = Array.isArray(ev.savedPaths) ? ev.savedPaths.filter((p): p is string => typeof p === 'string') : []
+      const revealTarget = savedPaths[0] ?? (typeof ev.receiveDir === 'string' ? ev.receiveDir : undefined)
+      showOsNotification({
+        title: zhLocale() ? `收到来自「${sender}」的文件` : `Files received from ${sender}`,
+        body: label,
+        revealPath: revealTarget,
+      })
+    }
+  } catch { /* mesh idle or offline */ }
+}
+
 app.on('before-quit', () => {
   quitting = true
+  if (dropPollTimer !== undefined) {
+    clearInterval(dropPollTimer)
+    dropPollTimer = undefined
+  }
   live?.destroy()
 })
 app.on('window-all-closed', () => {
@@ -168,6 +229,8 @@ app.on('window-all-closed', () => {
 void app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.hide()
   win = openWindow()
+  void pollDropInbox()
+  dropPollTimer = setInterval(() => { void pollDropInbox() }, 3000)
   try {
     overlays = await attachOverlays({ ball: () => win, write })
   } catch (error) {
@@ -309,13 +372,38 @@ ipcMain.handle('orb:unsnap', async (event) => {
   return placement.unsnap()
 })
 
-ipcMain.on('orb:prompt', (event, text, lassoId) => {
+ipcMain.on('orb:prompt', (event, text, lassoId, files) => {
   if (!fromBall(event)) return
+  const validFiles = Array.isArray(files) ? files.filter((p): p is string => typeof p === 'string' && p.trim() !== '') : []
   write({
     type: 'prompt',
     text,
     ...typeof lassoId === 'string' && lassoId !== '' ? { lassoId } : {},
+    ...validFiles.length > 0 ? { files: validFiles } : {},
   })
+})
+
+ipcMain.handle('orb:inspect-paths', (event, paths) => {
+  if (!fromBall(event)) return { items: [], blocked: [], duplicates: [], totalFiles: 0, totalBytes: 0, emptyDirCount: 0, needsConfirmDrop: false, needsConfirmBackup: false }
+  const list = Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string') : []
+  return inspectLocalPaths(list)
+})
+
+ipcMain.handle('orb:reveal-path', (event, filePath) => {
+  if (!fromBall(event) || typeof filePath !== 'string' || filePath.trim() === '') return false
+  try {
+    if (!existsSync(filePath)) return false
+    shell.showItemInFolder?.(filePath)
+    return true
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('orb:notify', (event, payload) => {
+  if (!fromBall(event)) return false
+  if (payload === null || typeof payload !== 'object') return false
+  return showOsNotification(payload as { title?: unknown; body?: unknown; revealPath?: unknown })
 })
 
 ipcMain.on('orb:question-answer', (event, payload) => {
@@ -431,7 +519,13 @@ ipcMain.handle('orb:ball-mesh-request', async (event, payload) => {
   if (!fromBall(event)) return { ok: false, status: 403, body: { error: 'forbidden' } }
   const request = readMeshRequest(payload)
   if (request === undefined) return { ok: false, status: 400, body: { error: 'invalid-request' } }
-  if (!request.path.startsWith('/memory/') && !request.path.startsWith('/backup/')) {
+  const allowed = request.path.startsWith('/memory/')
+    || request.path.startsWith('/backup/')
+    || request.path.startsWith('/drop/')
+    || request.path === '/nodes'
+    || request.path === '/status'
+    || request.path === '/prefs'
+  if (!allowed) {
     return { ok: false, status: 403, body: { error: 'forbidden' } }
   }
   return meshRequest(request)
@@ -447,6 +541,8 @@ ipcMain.handle('orb:tcc-open', (event, right) => {
   if (right !== 'screen' && right !== 'accessibility') return tccUnavailable()
   return askTcc({ type: 'tcc-open', right })
 })
+
+const BALL_ALWAYS_ON_TOP_LEVEL: 'pop-up-menu' | 'screen-saver' = process.platform === 'darwin' ? 'pop-up-menu' : 'screen-saver'
 
 function openWindow(): BrowserWindow {
   const bounds = initialWindowBounds(screen.getPrimaryDisplay().workArea)
@@ -484,7 +580,7 @@ function openWindow(): BrowserWindow {
   // The ball rests captureable; overlays.ts syncCloak lifts it out of captures
   // for the duration of each Computer Use capture or HID interval.
   denyWindowPermissions(created)
-  created.setAlwaysOnTop(true, 'screen-saver')
+  created.setAlwaysOnTop(true, BALL_ALWAYS_ON_TOP_LEVEL)
   if (process.platform === 'darwin') {
     created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
   }
@@ -1293,7 +1389,7 @@ interface MeshWireResponse {
 }
 
 /** Paths the Mesh page may reach. This mirrors the host's `/.dsh-orb/mesh/*` surface. */
-const MESH_PATH = /^\/(?:status|nodes|tree|events|interactions|tasks|prefs|pair|unpair|name|audit|memory\/status|memory\/prefs|memory\/incognito|memory\/items|memory\/sync|backup\/status|backup\/prefs|backup\/files)$|^\/memory\/items\/(?:episode|fact)\/[^/]{1,200}$|^\/sessions\/[^/]{1,200}\/create$|^\/sessions\/[^/]{1,200}\/[^/]{1,200}\/(?:page|stream|prompt|cancel)$|^\/interactions\/[^/]{1,200}\/answer$/
+const MESH_PATH = /^\/(?:status|nodes|tree|events|interactions|tasks|prefs|pair|unpair|name|audit|memory\/status|memory\/prefs|memory\/incognito|memory\/items|memory\/sync|backup\/status|backup\/prefs|backup\/files|drop\/inspect|drop\/send|drop\/jobs|drop\/events)$|^\/drop\/jobs\/[^/]{1,200}\/cancel$|^\/memory\/items\/(?:episode|fact)\/[^/]{1,200}$|^\/sessions\/[^/]{1,200}\/create$|^\/sessions\/[^/]{1,200}\/[^/]{1,200}\/(?:page|stream|prompt|cancel)$|^\/interactions\/[^/]{1,200}\/answer$/
 
 /** `/audit` filters: direction, peerNodeId and limit. Everything else stays on the old `since` form. */
 const AUDIT_QUERY = /^(?:direction=(?:all|outbound|inbound))(?:&peerNodeId=[A-Za-z0-9._:-]{1,120})?(?:&limit=\d{1,4})?$/

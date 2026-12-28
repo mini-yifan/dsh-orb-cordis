@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('dshOrb', {
   // Drag signals only: the main process reads the cursor itself, so no coordinates cross IPC.
@@ -23,8 +23,31 @@ contextBridge.exposeInMainWorld('dshOrb', {
   syncStrip() {
     return ipcRenderer.invoke('orb:sync-strip')
   },
-  send(text, lassoId) {
-    ipcRenderer.send('orb:prompt', text, typeof lassoId === 'string' ? lassoId : undefined)
+  send(text, lassoId, files) {
+    ipcRenderer.send(
+      'orb:prompt',
+      text,
+      typeof lassoId === 'string' ? lassoId : undefined,
+      Array.isArray(files) ? files.filter(p => typeof p === 'string') : undefined,
+    )
+  },
+  getDroppedFilePath(file) {
+    try {
+      if (webUtils && typeof webUtils.getPathForFile === 'function') {
+        const resolved = webUtils.getPathForFile(file)
+        if (typeof resolved === 'string' && resolved !== '') return resolved
+      }
+    } catch { /* fallback below */ }
+    return typeof file?.path === 'string' && file.path !== '' ? file.path : ''
+  },
+  inspectLocalPaths(paths) {
+    return ipcRenderer.invoke('orb:inspect-paths', Array.isArray(paths) ? paths : [])
+  },
+  revealPath(filePath) {
+    return ipcRenderer.invoke('orb:reveal-path', typeof filePath === 'string' ? filePath : '')
+  },
+  notify(payload) {
+    return ipcRenderer.invoke('orb:notify', payload)
   },
   answerQuestion(id, answers) {
     ipcRenderer.send('orb:question-answer', { id, answers })

@@ -1762,6 +1762,7 @@ describe('settings section', () => {
         '/.dsh-orb/mesh/status',
         '/.dsh-orb/mesh/nodes',
         '/.dsh-orb/mesh/audit?direction=all&limit=3',
+        '/.dsh-orb/mesh/prefs',
         '/.dsh-orb/mesh/memory/status',
         '/.dsh-orb/mesh/backup/status',
       ],
@@ -1940,6 +1941,17 @@ describe('settings section', () => {
     assert.ok(memSwitch)
     assert.equal(memSwitch.props['aria-checked'], 'true')
     assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('打开超级记忆本')).length, 1)
+    // File Transfer module appears BEFORE Cross-device Super Memory.
+    const dropSwitch = find(view, (node) => node.props?.role === 'switch' && node.props?.['aria-label'] === '开启文件互传')[0]
+    assert.ok(dropSwitch)
+    assert.equal(dropSwitch.props['aria-checked'], 'true')
+    const headings = find(view, (node) => node.type === 'h3').map((node) => node.children.filter((c) => typeof c === 'string').join(''))
+    const dropIdx = headings.indexOf('文件互传')
+    const memIdx = headings.indexOf('跨端超级记忆')
+    assert.ok(dropIdx >= 0 && memIdx > dropIdx, `expected 文件互传 before 跨端超级记忆, got ${JSON.stringify(headings)}`)
+    assert.equal(find(view, (node) => node.type === 'span' && node.children?.includes('接收文件路径')).length, 1)
+    assert.equal(find(view, (node) => node.type === 'span' && node.children?.includes('默认接收文件路径')).length, 0)
+    assert.equal(find(view, (node) => node.type === 'button' && node.children?.includes('选择文件夹')).length, 1)
   })
 
   it('builds the same pairing string from the manual fields', async () => {

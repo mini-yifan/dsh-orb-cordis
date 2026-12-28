@@ -134,6 +134,23 @@ declare module 'electron' {
 
   export const shell: {
     openExternal(url: string, options?: { activate?: boolean }): Promise<void>
+    showItemInFolder?(fullPath: string): void
+  }
+
+  export interface NotificationOptions {
+    title: string
+    body?: string
+    silent?: boolean
+  }
+
+  export interface NotificationInstance {
+    on(event: 'click', listener: () => void): void
+    show(): void
+  }
+
+  export const Notification: {
+    new (options: NotificationOptions): NotificationInstance
+    isSupported(): boolean
   }
 
   export const clipboard: {

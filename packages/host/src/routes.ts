@@ -728,6 +728,41 @@ async function handleMesh(
       sendJson(res, 200, await mesh.backupFiles?.(await readJson(req)) ?? { receipts: [], skipped: [], failed: [] })
       return
     }
+    if (method === 'POST' && rest === '/drop/inspect') {
+      const body = asRecord(await readJson(req))
+      const paths = Array.isArray(body?.paths) ? body.paths.filter((p): p is string => typeof p === 'string') : []
+      sendJson(res, 200, await mesh.dropInspect?.(paths) ?? { items: [], blocked: [], duplicates: [], totalFiles: 0, totalBytes: 0, emptyDirCount: 0, needsConfirmDrop: false, needsConfirmBackup: false })
+      return
+    }
+    if (method === 'POST' && rest === '/drop/send') {
+      const body = asRecord(await readJson(req))
+      const targetNodeId = typeof body?.targetNodeId === 'string' ? body.targetNodeId.trim() : ''
+      const paths = Array.isArray(body?.paths) ? body.paths.filter((p): p is string => typeof p === 'string') : []
+      if (targetNodeId === '') throw new MeshRequestError(400, 'invalid_message', 'targetNodeId is required')
+      if (paths.length === 0) throw new MeshRequestError(400, 'invalid_message', 'paths is required')
+      sendJson(res, 200, await mesh.dropSend?.({
+        targetNodeId,
+        paths,
+        confirmLarge: body?.confirmLarge === true,
+      }) ?? { blocked: [] })
+      return
+    }
+    if (method === 'GET' && rest === '/drop/jobs') {
+      const jobs = await mesh.dropJobs?.() ?? { items: [] }
+      sendJson(res, 200, Array.isArray(jobs) ? { items: jobs } : jobs)
+      return
+    }
+    const dropCancel = /^\/drop\/jobs\/([^/]+)\/cancel$/.exec(rest)
+    if (method === 'POST' && dropCancel !== null) {
+      sendJson(res, 200, await mesh.dropCancel?.(decodeURIComponent(dropCancel[1]!)) ?? { ok: false })
+      return
+    }
+    if (method === 'GET' && rest === '/drop/events') {
+      const rawSince = Number(url.searchParams.get('since') ?? '0')
+      const since = Number.isFinite(rawSince) && rawSince >= 0 ? Math.floor(rawSince) : 0
+      sendJson(res, 200, await mesh.dropEvents?.(since) ?? { items: [], cursor: since })
+      return
+    }
     if (method === 'GET' && rest === '/prefs') {
       sendJson(res, 200, mesh.prefs())
       return

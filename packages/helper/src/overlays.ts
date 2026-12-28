@@ -126,7 +126,7 @@ export async function attachOverlays(deps: OverlayDeps): Promise<{
     if (!frame.isDestroyed()) frame.setAlwaysOnTop(true, 'floating')
     if (!toolbar.isDestroyed()) toolbar.setAlwaysOnTop(true, 'screen-saver')
     const ball = deps.ball()
-    if (ball && !ball.isDestroyed()) ball.setAlwaysOnTop(true, 'screen-saver')
+    if (ball && !ball.isDestroyed()) ball.setAlwaysOnTop(true, process.platform === 'darwin' ? 'pop-up-menu' : 'screen-saver')
   }
 
   return {

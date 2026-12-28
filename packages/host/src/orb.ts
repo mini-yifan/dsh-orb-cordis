@@ -50,6 +50,14 @@ import {
 import { tokensMatch } from './routes.ts'
 import { OVERLAY_GUARD_ACK_TIMEOUT_MS, createOverlayGuard } from './overlay-guard.ts'
 import {
+  buildPromptContent,
+  MAX_DROPPED_FILES,
+  preparePromptAttachments,
+  type DroppedFileMeta,
+  type PreparedPromptAttachments,
+  type PromptContentPart,
+} from './drop-attachments.ts'
+import {
   LassoController,
   readLassoAction,
   type AttachmentStoreLike,
@@ -141,7 +149,7 @@ export interface OrbContext {
       readonly requestId: string
       readonly sessionId: string
       readonly mode: 'queue' | 'steer'
-      readonly content: readonly { readonly type: 'text'; readonly text: string }[]
+      readonly content: readonly PromptContentPart[]
       readonly clientTimeZone?: string
     }, signal: AbortSignal): Promise<{ readonly accepted: true }>
     list(request: object, signal: AbortSignal): Promise<{ readonly items?: readonly unknown[] } | readonly unknown[]>
@@ -403,6 +411,10 @@ interface BlockMessage {
   readonly interrupted?: true
   /** The lasso screenshot this user bubble carries, if any. */
   readonly image?: BlockImage
+  /** Image thumbnails attached via drag-and-drop. */
+  readonly images?: readonly BlockImage[]
+  /** Local files/folders attached via drag-and-drop. */
+  readonly files?: readonly DroppedFileMeta[]
   /**
    * Shown in the transcript but never part of the conversation.
    *
@@ -426,6 +438,10 @@ interface BlockFlags {
   readonly response?: boolean
   /** A screenshot riding a user bubble, projected from the lasso observation. */
   readonly image?: BlockImage
+  /** Dropped image thumbnails attached to this user bubble. */
+  readonly images?: readonly BlockImage[]
+  /** Dropped file/folder chips attached to this user bubble. */
+  readonly files?: readonly DroppedFileMeta[]
 }
 
 interface PendingQuestion {
@@ -465,7 +481,7 @@ export class OrbRuntime {
   /** Bumped every time a turn starts; stopTurn uses it to spot a turn that replaced its own. */
   private turnEpoch = 0
   /** The old turn is being stopped; send this text as a new task after its turn/end. */
-  private pendingPrompt: { text: string; key: string; sessionId?: string; lassoId?: string } | undefined
+  private pendingPrompt: { text: string; key: string; sessionId?: string; lassoId?: string; prepared?: PreparedPromptAttachments } | undefined
   /** Pending lasso screenshots waiting for their instruction. */
   private readonly lasso: LassoController
   /** The signed-in account's recharge balance, read only while the satellite asks for it. */
@@ -997,7 +1013,7 @@ export class OrbRuntime {
           this.accept(socket, message)
           continue
         }
-        if (isPrompt(message)) void this.onPrompt(message.text, message.lassoId)
+        if (isPrompt(message)) void this.onPrompt(message.text, message.lassoId, message.files)
         else if (isQuestionAnswer(message)) this.onQuestionAnswer(message.id, message.answers)
         else if (isQuestionCancel(message)) this.onQuestionCancel(message.id)
         else if (isApprovalAnswer(message)) this.onApprovalAnswer(message.id, message.outcome)
@@ -1070,19 +1086,40 @@ export class OrbRuntime {
     this.pollAgents(true)
   }
 
-  private async onPrompt(text: string, lassoId?: string): Promise<void> {
+  private async onPrompt(text: string, lassoId?: string, files?: readonly string[]): Promise<void> {
     const trimmed = text.trim()
     if (!trimmed) return
+    const attachmentsStore = this.ctx.get('attachments') as AttachmentStoreLike | undefined
+    const prepared = files !== undefined && files.length > 0
+      ? await preparePromptAttachments(files, attachmentsStore)
+      : undefined
     // A typed send (or the page's command-mode voice prompt) is the newest intent. It
     // preempts a running turn, or a previous voice command still waiting for its turn/end.
     const key = `user:${randomUUID()}`
     this.lastUserBlockKey = key
-    this.block(key, 'user', trimmed, false, 'set')
-    await this.preempt(trimmed, key, lassoId)
+    this.block(
+      key,
+      'user',
+      trimmed,
+      false,
+      'set',
+      undefined,
+      undefined,
+      prepared && (prepared.bubbleImages.length > 0 || prepared.bubbleFiles.length > 0)
+        ? {
+            ...(prepared.bubbleImages.length > 0 ? { images: prepared.bubbleImages } : {}),
+            ...(prepared.bubbleFiles.length > 0 ? { files: prepared.bubbleFiles } : {}),
+          }
+        : undefined,
+    )
+    if (prepared && prepared.blocked.length > 0) {
+      this.status('已跳过受保护的凭据路径')
+    }
+    await this.preempt(trimmed, key, lassoId, prepared)
   }
 
   /** Start one new turn on the current session. The caller owns the user bubble. */
-  private async submitPrompt(trimmed: string, lassoId?: string): Promise<void> {
+  private async submitPrompt(trimmed: string, lassoId?: string, prepared?: PreparedPromptAttachments): Promise<void> {
     this.voice.activity()
     this.turnInterrupted = false
     this.beginTurn()
@@ -1104,12 +1141,15 @@ export class OrbRuntime {
       // Arm the lasso screenshot as this turn's first frame. It is set immediately before
       // the prompt so no earlier turn can consume it.
       const lassoArmed = lassoId !== undefined && this.lasso.takeForPrompt(lassoId, sessionId)
+      const content: readonly PromptContentPart[] = prepared
+        ? buildPromptContent(trimmed, prepared)
+        : [{ type: 'text', text: trimmed }]
       try {
         await this.ctx.sessionController.prompt({
           requestId: randomUUID(),
           sessionId,
           mode: 'queue',
-          content: [{ type: 'text', text: trimmed }],
+          content,
           clientTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }, new AbortController().signal)
       } catch (error) {
@@ -1130,17 +1170,23 @@ export class OrbRuntime {
    * 一句最新的用户命令：停掉旧轮和旧语音，等旧轮真正结束后，把这句话当成新消息另起一轮。
    * 打字、语音命令和插话都走这里；旧轮还在跑时不能立刻开始下一轮（官方要求同一会话只有一轮）。
    */
-  private async preempt(trimmed: string, key: string, lassoId?: string): Promise<void> {
+  private async preempt(trimmed: string, key: string, lassoId?: string, prepared?: PreparedPromptAttachments): Promise<void> {
     // The latest command wins while the old turn is being stopped.
     this.settlePendingPrompt()
     this.voice.activity()
 
     if (!this.turnRunning || this.sessionId === undefined) {
-      await this.submitPrompt(trimmed, lassoId)
+      await this.submitPrompt(trimmed, lassoId, prepared)
       return
     }
 
-    const pending = { text: trimmed, key, sessionId: this.sessionId, ...lassoId === undefined ? {} : { lassoId } }
+    const pending = {
+      text: trimmed,
+      key,
+      sessionId: this.sessionId,
+      ...lassoId === undefined ? {} : { lassoId },
+      ...prepared === undefined ? {} : { prepared },
+    }
     this.pendingPrompt = pending
     // Stop the old speaker immediately, before cancel() and the eventual turn/end. The
     // remaining old-turn text stays muted until beginTurn rebuilds the queue.
@@ -1181,7 +1227,7 @@ export class OrbRuntime {
       if (pending.lassoId !== undefined) this.lasso.dismiss(pending.lassoId)
       return
     }
-    void this.submitPrompt(pending.text, pending.lassoId)
+    void this.submitPrompt(pending.text, pending.lassoId, pending.prepared)
   }
 
   /** Drop a waiting command because a newer input or a stop replaced it. */
@@ -1703,6 +1749,8 @@ export class OrbRuntime {
     }
     const mergedUsage = usage === undefined ? previous?.usage : usage
     const mergedImage = flags?.image ?? previous?.image
+    const mergedImages = flags?.images ?? previous?.images
+    const mergedFiles = flags?.files ?? previous?.files
     const message: BlockMessage = {
       type: 'block', key, kind, text: next, running,
       ...(this.turnInterrupted && kind === 'assistant' && !running ? { interrupted: true } : {}),
@@ -1711,6 +1759,8 @@ export class OrbRuntime {
       ...flags?.response === true ? { response: true as const } : {},
       ...(this.responseKeys.includes(key) ? { response: true as const } : {}),
       ...(mergedImage === undefined ? {} : { image: mergedImage }),
+      ...(mergedImages === undefined ? {} : { images: mergedImages }),
+      ...(mergedFiles === undefined ? {} : { files: mergedFiles }),
       ...(merged === undefined ? {} : { detail: merged }),
       ...(mergedUsage === undefined ? {} : { usage: mergedUsage }),
     }
@@ -3279,12 +3329,18 @@ function helperDataDirectory(profileDir: string): string {
   return dshHomePath('dsh-orb', 'helper-data', id)
 }
 
-function isPrompt(message: unknown): message is { type: 'prompt'; text: string; lassoId?: string } {
+function isPrompt(message: unknown): message is { type: 'prompt'; text: string; lassoId?: string; files?: string[] } {
   if (typeof message !== 'object' || message === null) return false
-  const record = message as { type?: unknown; text?: unknown; lassoId?: unknown }
+  const record = message as { type?: unknown; text?: unknown; lassoId?: unknown; files?: unknown }
   if (record.type !== 'prompt' || typeof record.text !== 'string' || record.text.length > 8000) return false
-  return record.lassoId === undefined
-    || (typeof record.lassoId === 'string' && record.lassoId.length > 0 && record.lassoId.length <= 80)
+  if (record.lassoId !== undefined && (typeof record.lassoId !== 'string' || record.lassoId.length === 0 || record.lassoId.length > 80)) {
+    return false
+  }
+  if (record.files !== undefined) {
+    if (!Array.isArray(record.files) || record.files.length > MAX_DROPPED_FILES) return false
+    if (!record.files.every(p => typeof p === 'string' && p.length > 0 && p.length <= 4096)) return false
+  }
+  return true
 }
 
 /**

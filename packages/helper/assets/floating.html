@@ -117,6 +117,34 @@
         <button id="lasso-chip-dismiss" type="button"></button>
       </div>
       <div id="orb-backup-bar" hidden></div>
+      <div id="drop-dock" hidden>
+        <div id="file-drop-tray">
+          <div id="file-drop-header">
+            <span id="file-drop-count"></span>
+            <button id="file-drop-clear" type="button">清空</button>
+          </div>
+          <div id="file-drop-chips" role="list"></div>
+        </div>
+        <div id="drop-confirm-card" hidden>
+          <p id="drop-confirm-text"></p>
+          <div id="drop-confirm-actions">
+            <button id="drop-confirm-cancel" type="button">取消</button>
+            <button id="drop-confirm-ok" type="button">继续</button>
+          </div>
+        </div>
+        <div id="drop-action-bar">
+          <div id="drop-peers-list" role="group" aria-label="在线设备快传"></div>
+          <span id="drop-empty-hint" hidden>暂无其他在线设备，可直接输入让 AI 处理</span>
+          <span id="drop-backup-sep" aria-hidden="true" hidden>│</span>
+          <button id="drop-backup-btn" type="button" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d="M8 1.6 2.8 3.6v4.1c0 3.2 2.2 5.9 5.2 6.7 3-.8 5.2-3.5 5.2-6.7V3.6L8 1.6Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"></path>
+            </svg>
+            <span id="drop-backup-label">电脑备份</span>
+          </button>
+        </div>
+      </div>
+      <div id="drop-overlay-hint" hidden>松手投递</div>
       <form id="composer">
         <label id="input-label"></label>
         <div id="voice-meter" aria-hidden="true"><span id="voice-meter-bar"></span><span id="voice-meter-dot"></span></div>

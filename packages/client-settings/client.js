@@ -320,6 +320,20 @@ window.__ModuleLoader__.load({
         auditHint: '跨设备直连查文件、传文件与命令会在两端留痕；文件内容不入库。',
         auditOpen: '查看全部记录',
         auditEmpty: '暂无访问记录。',
+        dropTitle: '文件互传',
+        dropEnabled: '开启文件互传',
+        dropEnabledHint: '开启后可通过悬浮球拖拽快速传文件/文件夹给其他在线设备，也可接收其他设备发来的文件；关闭后不再接收他端快传，AI 对话传输不受影响。',
+        dropOnIntro: '当前路径：{dir}',
+        dropOffIntro: '已关闭。打开后可接收他端快传并显示悬浮球快传条。',
+        dropReceiveDir: '接收文件路径',
+        dropReceiveDirHint: '其他设备快传来的文件，以及悬浮球模式下让 AI 传文件且未指定文件夹时，会默认保存到此目录（同名自动重命名，不覆盖）。留空并保存或点「恢复默认」可回到系统默认目录。',
+        dropReceiveDirPlaceholder: '留空使用默认目录',
+        dropPickFolder: '选择文件夹',
+        dropPicking: '选择中…',
+        dropPickUnavailable: '当前环境不支持系统文件夹选择，请直接输入或粘贴路径。',
+        dropSave: '保存路径',
+        dropReset: '恢复默认',
+        dropSaved: '文件互传设置已保存。',
         memoryTitle: '跨端超级记忆',
         memoryBadgeZero: '服务器 0 落盘',
         memoryBadgeMailbox: '已开启密文信箱',
@@ -691,6 +705,20 @@ window.__ModuleLoader__.load({
         auditHint: 'Direct cross-device file reads, transfers and commands are logged on both ends; file contents are never stored.',
         auditOpen: 'View all records',
         auditEmpty: 'No access records yet.',
+        dropTitle: 'File Transfer',
+        dropEnabled: 'Enable file transfer',
+        dropEnabledHint: 'Allows dragging files/folders onto the floating orb to quick-send to online devices and receiving inbound drops. Turning it off blocks incoming quick drops without affecting AI chat transfers.',
+        dropOnIntro: 'Current folder: {dir}',
+        dropOffIntro: 'Disabled. Turn on to receive quick drops and show the orb transfer bar.',
+        dropReceiveDir: 'Receive folder',
+        dropReceiveDirHint: 'Inbound quick drops and AI agent transfers without an explicit destination folder are saved here (non-overwriting rename on conflict).',
+        dropReceiveDirPlaceholder: 'Leave empty for system default',
+        dropPickFolder: 'Choose folder',
+        dropPicking: 'Choosing…',
+        dropPickUnavailable: 'System folder picker is unavailable here; enter or paste a path instead.',
+        dropSave: 'Save folder',
+        dropReset: 'Reset to default',
+        dropSaved: 'File transfer settings saved.',
         memoryTitle: 'Cross-device Super Memory',
         memoryBadgeZero: 'Zero server storage',
         memoryBadgeMailbox: 'Encrypted mailbox on',
@@ -1178,7 +1206,10 @@ window.__ModuleLoader__.load({
      */
     function OrbMeshSection() {
       const text = copy()
-      const [state, setState] = React.useState({ status: 'loading', error: '', snapshot: null, nodes: [], audit: [], memory: null, backup: null })
+      const [state, setState] = React.useState({ status: 'loading', error: '', snapshot: null, nodes: [], audit: [], prefs: null, memory: null, backup: null })
+      const [dropDirDraft, setDropDirDraft] = React.useState('')
+      const [pickingDropDir, setPickingDropDir] = React.useState(false)
+      const dropDirTouched = React.useRef(false)
       const [backupDirDraft, setBackupDirDraft] = React.useState('')
       const [backupMaxMb, setBackupMaxMb] = React.useState('100')
       const [backupQuotaGb, setBackupQuotaGb] = React.useState('10')
@@ -1252,10 +1283,11 @@ window.__ModuleLoader__.load({
         const seq = requestSeq.current + 1
         requestSeq.current = seq
         try {
-          const [snapshot, nodes, audit, memory, backup] = await Promise.all([
+          const [snapshot, nodes, audit, prefs, memory, backup] = await Promise.all([
             meshCall('/status'),
             meshCall('/nodes'),
             meshCall('/audit?direction=all&limit=3').catch(() => ({ items: [] })),
+            meshCall('/prefs').catch(() => null),
             meshCall('/memory/status').catch(() => null),
             meshCall('/backup/status').catch(() => null),
           ])
@@ -1264,9 +1296,16 @@ window.__ModuleLoader__.load({
             status: 'ready', error: '', snapshot,
             nodes: Array.isArray(nodes) ? nodes : [],
             audit: Array.isArray(audit && audit.items) ? audit.items : [],
+            prefs,
             memory,
             backup,
           })
+          if (prefs && !dropDirTouched.current) {
+            const shownDir = (typeof prefs.receiveDir === 'string' && prefs.receiveDir.trim() !== '')
+              ? prefs.receiveDir
+              : (typeof prefs.effectiveReceiveDir === 'string' ? prefs.effectiveReceiveDir : (prefs.defaultReceiveDir || ''))
+            setDropDirDraft(shownDir)
+          }
           if (backup && backup.prefs) {
             if (typeof backup.prefs.backupDir === 'string') setBackupDirDraft(backup.prefs.backupDir)
             if (typeof backup.prefs.maxFileBytes === 'number') setBackupMaxMb(String(Math.max(1, Math.round(backup.prefs.maxFileBytes / (1024 * 1024)))))
@@ -1702,6 +1741,48 @@ window.__ModuleLoader__.load({
               onClick: () => { void unpair() },
             }, text.mesh.unpair))))
 
+      async function saveDropPref(patch) {
+        if (busy) return
+        setBusy(true); setActionError(''); setNotice('')
+        try {
+          await meshCall('/prefs', {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(patch),
+          })
+          if (patch.receiveDir !== undefined) dropDirTouched.current = false
+          setNotice(text.mesh.dropSaved)
+          await load()
+        } catch (error) {
+          setActionError(meshErrorMessage(error.code, error.body, text, pairing))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      async function pickDropDirectory() {
+        if (busy || pickingDropDir) return
+        setPickingDropDir(true); setActionError(''); setNotice('')
+        try {
+          const response = await request('/.dsh-orb/workspace/pick', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+          })
+          const picked = response && typeof response.path === 'string' ? response.path.trim() : ''
+          if (picked !== '') {
+            dropDirTouched.current = true
+            setDropDirDraft(picked)
+            await saveDropPref({ receiveDir: picked })
+          }
+        } catch (cause) {
+          const code = cause instanceof Error ? cause.message : String(cause)
+          setActionError(code === 'workspace-picker-unavailable' ? text.mesh.dropPickUnavailable : (text.workspacePickFailed || code))
+        } finally {
+          setPickingDropDir(false)
+        }
+      }
+
       async function saveMemoryPref(patch) {
         if (busy) return
         setBusy(true); setActionError(''); setNotice('')
@@ -1750,6 +1831,54 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
+
+      const dropPrefs = state.prefs || { dropEnabled: true, receiveDir: '', defaultReceiveDir: '', effectiveReceiveDir: '' }
+      const dropOn = dropPrefs.dropEnabled !== false
+      const effectiveDropDir = (typeof dropPrefs.effectiveReceiveDir === 'string' && dropPrefs.effectiveReceiveDir.trim() !== '')
+        ? dropPrefs.effectiveReceiveDir
+        : (dropPrefs.receiveDir || dropPrefs.defaultReceiveDir || '')
+      const dropSubtitle = dropOn
+        ? text.mesh.dropOnIntro.replace('{dir}', effectiveDropDir || '-')
+        : text.mesh.dropOffIntro
+
+      const dropCard = h('section', { className: 'dsh-orb-set-card' },
+        cardHead('drop', text.mesh.dropTitle, dropSubtitle,
+          toggleHead(text, dropOn, text.mesh.dropEnabled, busy, (enabled) => { void saveDropPref({ dropEnabled: enabled }) }),
+          helpTip('drop.main', text.mesh.dropEnabledHint, text.mesh.dropTitle, 'start')),
+        h('div', { className: 'dsh-orb-set-card-body dsh-orb-mesh-card-stack' },
+          h('div', { className: 'dsh-orb-set-panel dsh-orb-mesh-panel-stack' },
+            h('div', { className: 'dsh-orb-mesh-name-row' },
+              h('label', { className: 'dsh-orb-set-field' },
+                labelWithTip(text.mesh.dropReceiveDir, 'drop.dir', text.mesh.dropReceiveDirHint, { align: 'start' }),
+                h('input', {
+                  className: 'dsh-orb-set-input dsh-orb-mesh-mono',
+                  value: dropDirDraft,
+                  placeholder: dropPrefs.defaultReceiveDir || text.mesh.dropReceiveDirPlaceholder,
+                  disabled: busy || pickingDropDir,
+                  onChange: (event) => {
+                    dropDirTouched.current = true
+                    setDropDirDraft(event.target.value)
+                  },
+                })),
+              h('button', {
+                type: 'button',
+                className: 'dsh-orb-set-button',
+                disabled: busy || pickingDropDir,
+                onClick: () => { void pickDropDirectory() },
+              }, pickingDropDir ? text.mesh.dropPicking : text.mesh.dropPickFolder))),
+          h('div', { className: 'dsh-orb-mesh-card-foot' },
+            h('button', {
+              type: 'button',
+              className: 'dsh-orb-set-button',
+              disabled: busy,
+              onClick: () => { void saveDropPref({ receiveDir: '' }) },
+            }, text.mesh.dropReset),
+            h('button', {
+              type: 'button',
+              className: 'dsh-orb-set-button dsh-orb-set-primary',
+              disabled: busy,
+              onClick: () => { void saveDropPref({ receiveDir: dropDirDraft.trim() }) },
+            }, text.mesh.dropSave))))
 
       const mem = state.memory
       const memPrefs = (mem && mem.prefs) || { enabled: true, offlineMailboxEnabled: false, smartPeekEnabled: true, incognito: false }
@@ -1944,7 +2073,7 @@ window.__ModuleLoader__.load({
           : null,
         // The access log outlives pairing: after unpair the user must still be
         // able to audit what had already happened on this machine.
-        snap === null ? null : h(React.Fragment, null, paired ? pairedCard : pairCard, paired ? memoryCard : null, paired ? backupCard : null, auditCard))
+        snap === null ? null : h(React.Fragment, null, paired ? pairedCard : pairCard, paired ? dropCard : null, paired ? memoryCard : null, paired ? backupCard : null, auditCard))
     }
 
     function OrbSettingsSection(props) {
@@ -3052,6 +3181,12 @@ window.__ModuleLoader__.load({
           'M4.5 12a7.5 7.5 0 1 0 2.2-5.3',
           'M4.5 4.5v4h4',
           'M12 8v4.2l2.8 1.7',
+        ],
+        drop: [
+          'M4.5 8.5h14',
+          'M14.5 4.5l4 4-4 4',
+          'M19.5 15.5h-14',
+          'M9.5 19.5l-4-4 4-4',
         ],
         voice: [
           'M12 3.5a2.7 2.7 0 0 1 2.7 2.7v5.3a2.7 2.7 0 0 1-5.4 0V6.2A2.7 2.7 0 0 1 12 3.5Z',

@@ -277,9 +277,16 @@ describe('mesh bridge routes', () => {
 
     const prefs = await call('GET', '/.dsh-orb/mesh/prefs')
     assert.equal(prefs.body.allowIncoming, true)
-    const savedPrefs = await call('PUT', '/.dsh-orb/mesh/prefs', JSON.stringify({ allowIncoming: false, receiveDir: '/tmp/mesh' }))
+    assert.equal(prefs.body.dropEnabled, true)
+    const savedPrefs = await call('PUT', '/.dsh-orb/mesh/prefs', JSON.stringify({ allowIncoming: false, dropEnabled: false, receiveDir: '/tmp/mesh' }))
     assert.equal(savedPrefs.body.allowIncoming, false)
+    assert.equal(savedPrefs.body.dropEnabled, false)
     assert.equal(savedPrefs.body.receiveDir, '/tmp/mesh')
+    assert.equal(savedPrefs.body.effectiveReceiveDir, '/tmp/mesh')
+    const resetPrefs = await call('PUT', '/.dsh-orb/mesh/prefs', JSON.stringify({ dropEnabled: true, receiveDir: '' }))
+    assert.equal(resetPrefs.body.dropEnabled, true)
+    assert.equal(resetPrefs.body.receiveDir, '')
+    assert.equal(resetPrefs.body.effectiveReceiveDir, resetPrefs.body.defaultReceiveDir)
 
     // Unknown paths and malformed bodies stay JSON.
     assert.equal((await call('GET', '/.dsh-orb/mesh/nope')).status, 404)

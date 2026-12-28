@@ -7,6 +7,9 @@
  * interface; replacing it with `ctx.get('mesh')` later does not touch the routes or the UI.
  */
 
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
 export type MeshPlatform = 'darwin' | 'win32' | 'android' | 'linux'
 
 /** 17 §7.1 */
@@ -20,6 +23,9 @@ export interface MeshNode {
   lastSeenAt?: number
   harnessVersion?: string
   appVersion?: string
+  capabilities?: string[]
+  supportsDrop?: boolean
+  self?: boolean
 }
 
 /** The tree snapshot's workspace row. */
@@ -136,7 +142,10 @@ export interface MeshPrefs {
   allowIncoming: boolean
   allowedCallers: string[]
   allowGuardedTools: boolean
+  dropEnabled: boolean
   receiveDir: string
+  defaultReceiveDir?: string
+  effectiveReceiveDir?: string
 }
 
 export interface MeshStatus {
@@ -209,6 +218,11 @@ export interface MeshService {
   backupStatus?(): unknown | Promise<unknown>
   updateBackupPrefs?(patch: unknown): unknown | Promise<unknown>
   backupFiles?(input: unknown): unknown | Promise<unknown>
+  dropInspect?(paths: readonly string[]): unknown | Promise<unknown>
+  dropSend?(input: { targetNodeId: string; paths: readonly string[]; confirmLarge?: boolean }): unknown | Promise<unknown>
+  dropJobs?(): unknown | Promise<unknown>
+  dropCancel?(jobId: string): unknown | Promise<unknown>
+  dropEvents?(since?: number): unknown | Promise<unknown>
   prefs(): MeshPrefs
   setPrefs(patch: unknown): MeshPrefs
   pair(pairing: string, name?: string): MeshPairSuccess | Promise<MeshPairSuccess>
@@ -456,7 +470,10 @@ export class MockMeshService implements MeshService {
     allowIncoming: true,
     allowedCallers: [],
     allowGuardedTools: false,
-    receiveDir: '/Users/you/Downloads/dsh-mesh',
+    dropEnabled: true,
+    receiveDir: '',
+    defaultReceiveDir: '/Users/you/Downloads/dsh-mesh',
+    effectiveReceiveDir: '/Users/you/Downloads/dsh-mesh',
   }
   private answered = new Set<string>()
   private pages = new Map<string, MeshFrame[]>()
@@ -712,15 +729,42 @@ export class MockMeshService implements MeshService {
     return { receipts: [], skipped: [], failed: [], summary: '模拟模式：未执行真实备份。' }
   }
 
+  dropInspect() {
+    return { items: [], blocked: [], duplicates: [], totalFiles: 0, totalBytes: 0, emptyDirCount: 0, needsConfirmDrop: false, needsConfirmBackup: false }
+  }
+
+  dropSend() {
+    throw new MeshRequestError(501, 'not_supported', '模拟模式不支持隔空快传')
+  }
+
+  dropJobs() {
+    return { items: [] }
+  }
+
+  dropCancel() {
+    return { ok: false }
+  }
+
+  dropEvents(since = 0) {
+    return { items: [], cursor: since }
+  }
+
   prefs(): MeshPrefs {
-    return { ...this.prefsState, allowedCallers: [...this.prefsState.allowedCallers] }
+    return {
+      ...this.prefsState,
+      allowedCallers: [...this.prefsState.allowedCallers],
+      effectiveReceiveDir: this.prefsState.receiveDir.trim() !== ''
+        ? this.prefsState.receiveDir.trim()
+        : (this.prefsState.defaultReceiveDir ?? '/Users/you/Downloads/dsh-mesh'),
+    }
   }
 
   setPrefs(patch: unknown): MeshPrefs {
     const record = typeof patch === 'object' && patch !== null ? patch as Record<string, unknown> : {}
     if (typeof record.allowIncoming === 'boolean') this.prefsState.allowIncoming = record.allowIncoming
     if (typeof record.allowGuardedTools === 'boolean') this.prefsState.allowGuardedTools = record.allowGuardedTools
-    if (typeof record.receiveDir === 'string') this.prefsState.receiveDir = record.receiveDir
+    if (typeof record.dropEnabled === 'boolean') this.prefsState.dropEnabled = record.dropEnabled
+    if (typeof record.receiveDir === 'string') this.prefsState.receiveDir = record.receiveDir.trim()
     if (Array.isArray(record.allowedCallers)) {
       this.prefsState.allowedCallers = record.allowedCallers.filter((item): item is string => typeof item === 'string')
     }
@@ -900,6 +944,11 @@ interface PluginMeshLike {
   memoryItems?(query?: Record<string, unknown>): unknown
   backupStatus?(): unknown
   updateBackupPrefs?(patch: unknown): unknown
+  dropInspect?(paths: readonly string[]): unknown
+  dropSend?(input: { targetNodeId: string; paths: readonly string[]; confirmLarge?: boolean }): unknown
+  dropJobs?(): unknown
+  dropCancel?(jobId: string): unknown
+  listDropEvents?(since?: number): unknown
   superMemory?: {
     setSessionIncognito(enabled: boolean, sessionId?: string): void
     addManualFact(content: string, category?: string): unknown
@@ -1145,20 +1194,70 @@ class PluginMeshService implements MeshService {
     })
   }
 
+  async dropInspect(paths: readonly string[]): Promise<unknown> {
+    if (typeof this.plugin.dropInspect !== 'function') {
+      throw new MeshRequestError(501, 'not_supported', '当前互联插件版本不支持隔空快传')
+    }
+    return await this.plugin.dropInspect(paths)
+  }
+
+  async dropSend(input: { targetNodeId: string; paths: readonly string[]; confirmLarge?: boolean }): Promise<unknown> {
+    if (typeof this.plugin.dropSend !== 'function') {
+      throw new MeshRequestError(501, 'not_supported', '当前互联插件版本不支持隔空快传')
+    }
+    return await this.plugin.dropSend(input)
+  }
+
+  async dropJobs(): Promise<unknown> {
+    if (typeof this.plugin.dropJobs !== 'function') return { items: [] }
+    const result = await this.plugin.dropJobs()
+    return Array.isArray(result) ? { items: result } : (result ?? { items: [] })
+  }
+
+  async dropCancel(jobId: string): Promise<unknown> {
+    if (typeof this.plugin.dropCancel !== 'function') return { ok: false }
+    return await this.plugin.dropCancel(jobId)
+  }
+
+  async dropEvents(since = 0): Promise<unknown> {
+    if (typeof this.plugin.listDropEvents !== 'function') return { items: [], cursor: since }
+    return await this.plugin.listDropEvents(since)
+  }
+
   prefs(): MeshPrefs {
     const value = record(this.plugin.prefs())
+    const fallbackDefault = join(homedir(), 'Downloads', 'dsh-mesh')
+    const receiveDir = typeof value?.receiveDir === 'string' ? value.receiveDir : ''
+    const defaultReceiveDir = typeof value?.defaultReceiveDir === 'string' && value.defaultReceiveDir.trim() !== ''
+      ? value.defaultReceiveDir.trim()
+      : fallbackDefault
+    const effectiveReceiveDir = typeof value?.effectiveReceiveDir === 'string' && value.effectiveReceiveDir.trim() !== ''
+      ? value.effectiveReceiveDir.trim()
+      : (receiveDir.trim() !== '' ? receiveDir.trim() : defaultReceiveDir)
     return {
       allowIncoming: value?.allowIncoming !== false,
       allowedCallers: Array.isArray(value?.allowedCallers)
         ? value.allowedCallers.filter((item): item is string => typeof item === 'string')
         : [],
       allowGuardedTools: value?.allowGuardedTools === true,
-      receiveDir: typeof value?.receiveDir === 'string' ? value.receiveDir : '',
+      dropEnabled: value?.dropEnabled !== false,
+      receiveDir,
+      defaultReceiveDir,
+      effectiveReceiveDir,
     }
   }
 
   setPrefs(patch: unknown): MeshPrefs {
-    this.plugin.updatePrefs(patch)
+    try {
+      this.plugin.updatePrefs(patch)
+    } catch (error) {
+      if (error instanceof MeshRequestError) throw error
+      const err = error as { code?: unknown; status?: unknown; message?: unknown } | undefined
+      const code = typeof err?.code === 'string' && err.code !== '' ? err.code : 'invalid_prefs'
+      const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 400
+      const message = typeof err?.message === 'string' && err.message !== '' ? err.message : '设置保存失败'
+      throw new MeshRequestError(status, code, message)
+    }
     return this.prefs()
   }
 
@@ -1242,6 +1341,9 @@ function normalizeNode(value: Record<string, unknown>): MeshNode {
     ...(typeof value.lastSeenAt === 'number' ? { lastSeenAt: value.lastSeenAt } : {}),
     ...(typeof value.harnessVersion === 'string' ? { harnessVersion: value.harnessVersion } : {}),
     ...(typeof value.appVersion === 'string' ? { appVersion: value.appVersion } : {}),
+    ...(Array.isArray(value.capabilities) ? { capabilities: value.capabilities.filter((c): c is string => typeof c === 'string') } : {}),
+    ...(typeof value.supportsDrop === 'boolean' ? { supportsDrop: value.supportsDrop } : {}),
+    ...(value.self === true ? { self: true } : {}),
   }
 }
 

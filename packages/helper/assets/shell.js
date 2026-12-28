@@ -10,6 +10,18 @@ import { typesetMath } from './math.js'
 import {
   icon, THINK, CHEVRON_DOWN, CHEVRON_UP, SEARCH, GLOBE, BROWSE, EDIT, CODE, API, SPARKLE, COPY, CHECK, CLOSE, stateSpinner,
 } from './icons.js'
+import {
+  backupButtonPresentation,
+  computeStagedTotals,
+  dragEventHasFiles,
+  dropItemIcon,
+  dropItemMeta,
+  formatDropBytes,
+  mergeStagedDropItems,
+  platformIcon,
+  selectDropPeers,
+  shouldShowBackupButton,
+} from './drop-model.js'
 
 const api = window.dshOrb
 const COLLAPSE_MS = 180
@@ -330,7 +342,501 @@ function main() {
   const prompt = document.querySelector('#prompt')
   const composer = document.querySelector('#composer')
   const voiceMeter = document.querySelector('#voice-meter')
+  const dropDock = document.querySelector('#drop-dock')
+  const dropCount = document.querySelector('#file-drop-count')
+  const dropClear = document.querySelector('#file-drop-clear')
+  const dropChips = document.querySelector('#file-drop-chips')
+  const dropConfirmCard = document.querySelector('#drop-confirm-card')
+  const dropConfirmText = document.querySelector('#drop-confirm-text')
+  const dropConfirmCancel = document.querySelector('#drop-confirm-cancel')
+  const dropConfirmOk = document.querySelector('#drop-confirm-ok')
+  const dropPeersList = document.querySelector('#drop-peers-list')
+  const dropEmptyHint = document.querySelector('#drop-empty-hint')
+  const dropBackupSep = document.querySelector('#drop-backup-sep')
+  const dropBackupBtn = document.querySelector('#drop-backup-btn')
+  const dropBackupLabel = document.querySelector('#drop-backup-label')
+  const dropOverlayHint = document.querySelector('#drop-overlay-hint')
   applyStaticText()
+
+  // ----- Orb Drop & Computer Backup state -----
+  let stagedFiles = []
+  let dropPeers = []
+  let localDropEnabled = true
+  let backupStatusSnapshot = null
+  let dropPeerStates = new Map() // nodeId -> { jobId?, status, percent, error? }
+  let dropBackupState = 'idle' // 'idle' | 'running' | 'done' | 'partial' | 'failed'
+  let dropBackupPercent = 0
+  let dropBackupError = ''
+  let dropBackupStartedAt = 0
+  let backupRunSeq = 0
+  let pendingDropConfirm = null // { kind: 'drop' | 'backup', nodeId?, paths }
+  let dropPollTimer
+  let activeBgDropJobs = new Map() // jobId -> { targetDeviceName, label }
+  let dragDepth = 0
+  const basePromptPlaceholder = () => (messages.inputPlaceholder || '')
+
+  function syncDropDockHeight() {
+    if (!dropDock || dropDock.hidden) {
+      document.documentElement.style.setProperty('--drop-dock', '0px')
+      return
+    }
+    const h = Math.ceil(dropDock.getBoundingClientRect().height)
+    document.documentElement.style.setProperty('--drop-dock', `${Math.max(0, h)}px`)
+  }
+
+  function syncPromptDropHint() {
+    if (!prompt) return
+    if (stagedFiles.length > 0) {
+      prompt.dataset.placeholder = '点击上方设备直发/备份，或直接输入让 AI 处理这些附件...'
+    } else {
+      prompt.dataset.placeholder = basePromptPlaceholder()
+    }
+  }
+
+  function renderDropUI() {
+    if (!dropDock) return
+    const hasFiles = stagedFiles.length > 0
+    dropDock.hidden = !hasFiles
+    document.body.classList.toggle('has-drop-files', hasFiles)
+    syncPromptDropHint()
+    if (!hasFiles) {
+      pendingDropConfirm = null
+      if (dropConfirmCard) dropConfirmCard.hidden = true
+      syncDropDockHeight()
+      return
+    }
+    const totals = computeStagedTotals(stagedFiles)
+    if (dropCount) {
+      dropCount.textContent = `已拖入 ${stagedFiles.length} 项（${totals.totalFiles} 个文件 · ${formatDropBytes(totals.totalBytes)}）`
+    }
+    if (dropChips) {
+      dropChips.replaceChildren()
+      for (const item of stagedFiles) {
+        const chip = document.createElement('div')
+        chip.className = 'drop-chip'
+        chip.setAttribute('role', 'listitem')
+        chip.title = item.path
+        const ico = document.createElement('span')
+        ico.className = 'drop-chip-icon'
+        ico.textContent = dropItemIcon(item)
+        const name = document.createElement('span')
+        name.className = 'drop-chip-name'
+        name.textContent = item.name
+        const meta = document.createElement('span')
+        meta.className = 'drop-chip-meta'
+        meta.textContent = dropItemMeta(item)
+        const rm = document.createElement('button')
+        rm.type = 'button'
+        rm.className = 'drop-chip-remove'
+        rm.setAttribute('aria-label', `移除 ${item.name}`)
+        rm.textContent = '×'
+        rm.addEventListener('click', (e) => {
+          e.stopPropagation()
+          stagedFiles = stagedFiles.filter(f => f.path !== item.path)
+          renderDropUI()
+        })
+        chip.append(ico, name, meta, rm)
+        dropChips.append(chip)
+      }
+    }
+
+    const showBackup = shouldShowBackupButton(backupStatusSnapshot, dropBackupState)
+    const visiblePeers = localDropEnabled ? dropPeers : []
+    if (dropPeersList) {
+      dropPeersList.replaceChildren()
+      for (const peer of visiblePeers) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'drop-peer-btn'
+        const st = dropPeerStates.get(peer.nodeId)
+        const label = document.createElement('span')
+        if (st?.status === 'preparing' || st?.status === 'sending') {
+          btn.dataset.state = 'sending'
+          label.textContent = `${platformIcon(peer.platform)} ${peer.name} ${st.percent || 0}%`
+          const cancelX = document.createElement('span')
+          cancelX.className = 'drop-peer-cancel'
+          cancelX.textContent = '×'
+          cancelX.title = '取消快传'
+          cancelX.addEventListener('click', (e) => {
+            e.stopPropagation()
+            if (st.jobId) void cancelDropJob(peer.nodeId, st.jobId)
+          })
+          btn.append(label, cancelX)
+        } else if (st?.status === 'done') {
+          btn.dataset.state = 'done'
+          label.textContent = `${platformIcon(peer.platform)} ${peer.name} ✓`
+          btn.title = '已发送（可再次点击重发）'
+          btn.append(label)
+        } else if (st?.status === 'failed') {
+          btn.dataset.state = 'failed'
+          label.textContent = `${platformIcon(peer.platform)} ${peer.name} !`
+          btn.title = st.error || '发送失败，点击重试'
+          btn.append(label)
+        } else {
+          label.textContent = `${platformIcon(peer.platform)} ${peer.name}`
+          btn.title = `快传至「${peer.name}」（0 Token，不写入超级记忆）`
+          btn.append(label)
+        }
+        btn.addEventListener('click', () => {
+          if (st?.status === 'preparing' || st?.status === 'sending') return
+          void triggerDropToPeer(peer)
+        })
+        dropPeersList.append(btn)
+      }
+      dropPeersList.hidden = visiblePeers.length === 0
+    }
+    if (dropEmptyHint) {
+      dropEmptyHint.textContent = localDropEnabled
+        ? '暂无其他在线设备，可直接输入让 AI 处理'
+        : '文件互传已关闭，可直接输入让 AI 处理'
+      dropEmptyHint.hidden = visiblePeers.length > 0 || showBackup
+    }
+    if (dropBackupSep) {
+      dropBackupSep.hidden = !(showBackup && visiblePeers.length > 0)
+    }
+    if (dropBackupBtn) {
+      dropBackupBtn.hidden = !showBackup
+      if (showBackup) {
+        const view = backupButtonPresentation(backupStatusSnapshot, dropBackupState, dropBackupPercent, dropBackupError)
+        dropBackupBtn.dataset.state = view.state
+        dropBackupBtn.title = view.title
+        if (dropBackupLabel) dropBackupLabel.textContent = view.text
+      }
+    }
+    requestAnimationFrame(syncDropDockHeight)
+  }
+
+  function clearStagedFiles() {
+    stagedFiles = []
+    dropPeerStates.clear()
+    dropBackupState = 'idle'
+    dropBackupPercent = 0
+    dropBackupError = ''
+    pendingDropConfirm = null
+    if (dropConfirmCard) dropConfirmCard.hidden = true
+    renderDropUI()
+  }
+
+  async function refreshDropTargets() {
+    if (typeof api.meshMemoryRequest !== 'function') return
+    try {
+      const [nodesRes, bkRes, jobsRes, prefsRes] = await Promise.all([
+        api.meshMemoryRequest('GET', '/nodes'),
+        api.meshMemoryRequest('GET', '/backup/status'),
+        api.meshMemoryRequest('GET', '/drop/jobs'),
+        api.meshMemoryRequest('GET', '/prefs'),
+      ])
+      if (prefsRes?.ok && prefsRes.body && typeof prefsRes.body === 'object') {
+        localDropEnabled = prefsRes.body.dropEnabled !== false
+      }
+      if (nodesRes?.ok && Array.isArray(nodesRes.body)) {
+        dropPeers = selectDropPeers(nodesRes.body)
+      }
+      if (bkRes?.ok && bkRes.body) {
+        backupStatusSnapshot = bkRes.body
+        const jobs = Array.isArray(bkRes.body.jobs) ? bkRes.body.jobs : []
+        if (dropBackupState === 'running') {
+          const active = jobs.find(j => (
+            (j.status === 'probing' || j.status === 'uploading' || j.status === 'verifying')
+            && (Number(j.updatedAt) || 0) >= dropBackupStartedAt - 1000
+          ))
+          if (active) {
+            dropBackupPercent = active.percent || dropBackupPercent
+          }
+        }
+      }
+      if (jobsRes?.ok && Array.isArray(jobsRes.body?.items)) {
+        for (const job of jobsRes.body.items) {
+          const cur = dropPeerStates.get(job.targetNodeId)
+          if (cur && cur.jobId === job.jobId) {
+            const prevStatus = cur.status
+            dropPeerStates.set(job.targetNodeId, {
+              jobId: job.jobId,
+              status: job.status,
+              percent: job.percent || 0,
+              error: job.error,
+            })
+            if ((prevStatus === 'preparing' || prevStatus === 'sending') && job.status === 'failed') {
+              showHint(job.error || `快传至「${job.targetDeviceName}」失败`)
+            }
+          }
+          const bg = activeBgDropJobs.get(job.jobId)
+          if (bg && (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled')) {
+            activeBgDropJobs.delete(job.jobId)
+            if (job.status === 'done') {
+              void api.notify?.({ title: `快传已完成`, body: `${bg.label} 已发送至「${bg.targetDeviceName}」` })
+            } else if (job.status === 'failed') {
+              void api.notify?.({ title: `快传失败`, body: job.error || `${bg.label} 发送至「${bg.targetDeviceName}」失败` })
+            }
+          }
+        }
+      }
+      renderDropUI()
+    } catch { /* mesh idle or unpaired */ }
+  }
+
+  function ensureDropPolling() {
+    if (dropPollTimer !== undefined) return
+    dropPollTimer = setInterval(() => {
+      if (stagedFiles.length > 0 || activeBgDropJobs.size > 0 || dropBackupState === 'running') {
+        void refreshDropTargets()
+      } else {
+        clearInterval(dropPollTimer)
+        dropPollTimer = undefined
+      }
+    }, 2000)
+  }
+
+  function showDropConfirm(text, payload) {
+    pendingDropConfirm = payload
+    if (dropConfirmText) dropConfirmText.textContent = text
+    if (dropConfirmCard) dropConfirmCard.hidden = false
+    requestAnimationFrame(syncDropDockHeight)
+  }
+
+  async function executeDropToPeer(nodeId, paths, confirmLarge) {
+    if (typeof api.meshMemoryRequest !== 'function') return
+    try {
+      const res = await api.meshMemoryRequest('POST', '/drop/send', {
+        targetNodeId: nodeId,
+        paths,
+        confirmLarge: confirmLarge === true,
+      })
+      if (!res?.ok) {
+        const msg = res?.body?.message || '快传发起失败'
+        dropPeerStates.set(nodeId, { status: 'failed', percent: 0, error: msg })
+        showHint(msg)
+        renderDropUI()
+        return
+      }
+      if (res.body?.needsConfirmation) {
+        showDropConfirm(
+          `文件夹共 ${res.body.fileCount} 个文件（${formatDropBytes(res.body.totalBytes)}），确认继续快传？`,
+          { kind: 'drop', nodeId, paths },
+        )
+        return
+      }
+      if (res.body?.job) {
+        const job = res.body.job
+        dropPeerStates.set(nodeId, { jobId: job.jobId, status: job.status, percent: job.percent || 0 })
+        activeBgDropJobs.set(job.jobId, { targetDeviceName: job.targetDeviceName, label: job.label })
+        ensureDropPolling()
+        renderDropUI()
+      } else if (Array.isArray(res.body?.blocked) && res.body.blocked.length > 0) {
+        showHint('受保护的凭据路径不允许外传')
+      }
+    } catch {
+      dropPeerStates.set(nodeId, { status: 'failed', percent: 0, error: '连接中断' })
+      renderDropUI()
+    }
+  }
+
+  async function triggerDropToPeer(peer) {
+    const paths = stagedFiles.map(item => item.path)
+    if (paths.length === 0) return
+    const totals = computeStagedTotals(stagedFiles)
+    if (totals.needsConfirmDrop) {
+      showDropConfirm(
+        `共 ${totals.totalFiles} 个文件（${formatDropBytes(totals.totalBytes)}），超过 200 个文件或 500 MB，确认快传给「${peer.name}」？`,
+        { kind: 'drop', nodeId: peer.nodeId, paths },
+      )
+      return
+    }
+    await executeDropToPeer(peer.nodeId, paths, false)
+  }
+
+  async function cancelDropJob(nodeId, jobId) {
+    if (typeof api.meshMemoryRequest !== 'function') return
+    await api.meshMemoryRequest('POST', `/drop/jobs/${encodeURIComponent(jobId)}/cancel`)
+    activeBgDropJobs.delete(jobId)
+    dropPeerStates.delete(nodeId)
+    renderDropUI()
+  }
+
+  async function executeComputerBackup(paths, confirmLarge) {
+    if (typeof api.meshMemoryRequest !== 'function') return
+    // Strictly never read or clear #prompt (FR-3A: no composer note).
+    const runToken = ++backupRunSeq
+    dropBackupState = 'running'
+    dropBackupPercent = 5
+    dropBackupError = ''
+    dropBackupStartedAt = Date.now()
+    renderDropUI()
+    ensureDropPolling()
+    try {
+      const res = await api.meshMemoryRequest('POST', '/backup/files', {
+        paths,
+        confirmLarge: confirmLarge === true,
+      })
+      const isCurrent = runToken === backupRunSeq && stagedFiles.length > 0
+      if (!res?.ok) {
+        const msg = res?.body?.message || '电脑备份失败'
+        if (isCurrent) {
+          dropBackupState = 'failed'
+          dropBackupError = msg
+          showHint(msg)
+          renderDropUI()
+        } else {
+          void api.notify?.({ title: '电脑备份失败', body: msg })
+        }
+        return
+      }
+      if (res.body?.needsConfirmation) {
+        if (isCurrent) {
+          dropBackupState = 'idle'
+          showDropConfirm(
+            `备份文件夹包含 ${res.body.fileCount} 个文件（${formatDropBytes(res.body.totalBytes)}），确认继续备份？`,
+            { kind: 'backup', paths },
+          )
+          renderDropUI()
+        }
+        return
+      }
+      const failed = Array.isArray(res.body?.failed) ? res.body.failed : []
+      const skipped = Array.isArray(res.body?.skipped) ? res.body.skipped : []
+      const receipts = Array.isArray(res.body?.receipts) ? res.body.receipts : []
+      if (failed.length === 0 && skipped.length === 0 && receipts.length > 0) {
+        const msg = res.body?.summary || '已校验备份至备份电脑，超级记忆已同步'
+        if (isCurrent) {
+          dropBackupState = 'done'
+          dropBackupPercent = 100
+          showHint(msg)
+          renderDropUI()
+        }
+        if (!isCurrent || !expanded) void api.notify?.({ title: '电脑备份已完成', body: msg })
+      } else if (receipts.length > 0) {
+        const msg = res.body?.summary || `成功 ${receipts.length}，失败 ${failed.length}，跳过 ${skipped.length}`
+        if (isCurrent) {
+          dropBackupState = 'partial'
+          dropBackupError = `成功 ${receipts.length}，失败 ${failed.length}，跳过 ${skipped.length}`
+          showHint(msg)
+          renderDropUI()
+        } else {
+          void api.notify?.({ title: '电脑备份部分完成', body: msg })
+        }
+      } else {
+        const msg = failed[0]?.error || skipped[0]?.reason || res.body?.summary || '备份失败'
+        if (isCurrent) {
+          dropBackupState = 'failed'
+          dropBackupError = msg
+          showHint(msg)
+          renderDropUI()
+        } else {
+          void api.notify?.({ title: '电脑备份失败', body: msg })
+        }
+      }
+    } catch {
+      const isCurrent = runToken === backupRunSeq && stagedFiles.length > 0
+      if (isCurrent) {
+        dropBackupState = 'failed'
+        dropBackupError = '备份连接中断'
+        renderDropUI()
+      } else {
+        void api.notify?.({ title: '电脑备份失败', body: '备份连接中断' })
+      }
+    }
+  }
+
+  async function triggerComputerBackup() {
+    const paths = stagedFiles.map(item => item.path)
+    if (paths.length === 0 || dropBackupState === 'running') return
+    const totals = computeStagedTotals(stagedFiles)
+    if (totals.needsConfirmBackup) {
+      showDropConfirm(
+        `备份共 ${totals.totalFiles} 个文件（${formatDropBytes(totals.totalBytes)}），超过 50 个文件或 200 MB，确认继续备份？`,
+        { kind: 'backup', paths },
+      )
+      return
+    }
+    await executeComputerBackup(paths, false)
+  }
+
+  dropClear?.addEventListener('click', () => { clearStagedFiles() })
+  dropConfirmCancel?.addEventListener('click', () => {
+    pendingDropConfirm = null
+    if (dropConfirmCard) dropConfirmCard.hidden = true
+    requestAnimationFrame(syncDropDockHeight)
+  })
+  dropConfirmOk?.addEventListener('click', () => {
+    const pending = pendingDropConfirm
+    pendingDropConfirm = null
+    if (dropConfirmCard) dropConfirmCard.hidden = true
+    requestAnimationFrame(syncDropDockHeight)
+    if (!pending) return
+    if (pending.kind === 'drop' && pending.nodeId) {
+      void executeDropToPeer(pending.nodeId, pending.paths, true)
+    } else if (pending.kind === 'backup') {
+      void executeComputerBackup(pending.paths, true)
+    }
+  })
+  dropBackupBtn?.addEventListener('click', () => { void triggerComputerBackup() })
+
+  function setDragHighlight(active) {
+    document.body.classList.toggle('drag-over', active)
+    if (dropOverlayHint) dropOverlayHint.hidden = !active
+  }
+
+  window.addEventListener('dragenter', (event) => {
+    if (dragging || lassoActive) return
+    if (!dragEventHasFiles(event)) return
+    event.preventDefault()
+    dragDepth += 1
+    setDragHighlight(true)
+    if (docked !== undefined) void unsnapDocked()
+  }, { capture: true })
+  window.addEventListener('dragover', (event) => {
+    if (dragging || lassoActive) return
+    if (!dragEventHasFiles(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  }, { capture: true })
+  window.addEventListener('dragleave', (event) => {
+    if (dragging || lassoActive) return
+    if (dragDepth > 0) dragDepth -= 1
+    if (dragDepth === 0) setDragHighlight(false)
+  }, { capture: true })
+  window.addEventListener('drop', async (event) => {
+    if (dragging || lassoActive) return
+    dragDepth = 0
+    setDragHighlight(false)
+    if (!dragEventHasFiles(event)) {
+      const text = event.dataTransfer?.getData('text/plain')?.trim() || ''
+      if (text) showHint('仅支持拖入本地文件或文件夹')
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    const fileList = event.dataTransfer?.files
+    const rawPaths = []
+    if (fileList) {
+      for (const file of fileList) {
+        const p = typeof api.getDroppedFilePath === 'function' ? api.getDroppedFilePath(file) : (file.path || '')
+        if (typeof p === 'string' && p.trim() !== '') rawPaths.push(p)
+      }
+    }
+    if (rawPaths.length === 0) {
+      showHint('未能读取本地文件路径')
+      return
+    }
+    const inspected = typeof api.inspectLocalPaths === 'function'
+      ? await api.inspectLocalPaths(rawPaths)
+      : { items: [], blocked: [], duplicates: [] }
+    if (Array.isArray(inspected.blocked) && inspected.blocked.some(b => b.reason === 'SENSITIVE_PATH_DENIED')) {
+      showHint('已拦截受保护凭据路径，不允许拖入快传')
+    }
+    const merged = mergeStagedDropItems(stagedFiles, Array.isArray(inspected.items) ? inspected.items : [])
+    stagedFiles = merged.items
+    if (merged.duplicates > 0 || (Array.isArray(inspected.duplicates) && inspected.duplicates.length > 0)) {
+      showHint('已在列表中')
+    }
+    if (stagedFiles.length === 0) return
+    await setExpanded(true)
+    pinBall()
+    renderDropUI()
+    void refreshDropTargets()
+    ensureDropPolling()
+  }, { capture: true })
 
   let expanded = false
   let pinned = false
@@ -782,6 +1288,12 @@ function main() {
         requestAnimationFrame(() => { syncLassoSatellitePosition() })
       })
     }, ANIMATION_MS)
+    if (stagedFiles.length > 0) {
+      // UI clears while active drop/backup jobs continue in the background.
+      stagedFiles = []
+      pendingDropConfirm = null
+      renderDropUI()
+    }
   }
 
   function scheduleCollapse() {
@@ -913,10 +1425,12 @@ function main() {
     }
     const payload = composeSend(text.trim(), attachedSelection)
     const lassoId = attachedLasso?.selectionId
+    const filePaths = stagedFiles.map(item => item.path)
     setAttachedSelection('')
     clearLassoChip()
+    if (filePaths.length > 0) clearStagedFiles()
     pinToLatest()
-    api.send(payload, lassoId)
+    api.send(payload, lassoId, filePaths.length > 0 ? filePaths : undefined)
   }
 
   function draftOverflows() {
@@ -1870,6 +2384,73 @@ function main() {
     return `${image.attachmentId}:${image.bytes}`
   }
 
+  function syncUserAttachments(node, images, files) {
+    let shots = node.querySelector('.user-shots')
+    const validImages = Array.isArray(images) ? images.filter(img => img && typeof img.attachmentId === 'string') : []
+    if (validImages.length === 0) {
+      if (shots) shots.hidden = true
+    } else {
+      if (!shots) {
+        shots = document.createElement('div')
+        shots.className = 'user-shots'
+        node.insertBefore(shots, node.querySelector('.user-bubble'))
+      }
+      shots.hidden = false
+      const sig = validImages.map(i => `${i.attachmentId}:${i.bytes}`).join(',')
+      if (shots.dataset.sig !== sig) {
+        shots.dataset.sig = sig
+        shots.replaceChildren()
+        for (const img of validImages) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'user-shot-mini'
+          btn.title = img.name || '预览图片'
+          const pic = document.createElement('img')
+          pic.alt = img.name || ''
+          btn.append(pic)
+          btn.addEventListener('click', () => { void api.previewImage?.(img) })
+          shots.append(btn)
+          if (typeof api.loadImage === 'function') {
+            void api.loadImage(img, true).then(src => {
+              if (typeof src === 'string' && src !== '') pic.src = src
+            })
+          }
+        }
+      }
+    }
+
+    let fileRow = node.querySelector('.user-files')
+    const validFiles = Array.isArray(files) ? files.filter(f => f && typeof f.path === 'string') : []
+    if (validFiles.length === 0) {
+      if (fileRow) fileRow.hidden = true
+    } else {
+      if (!fileRow) {
+        fileRow = document.createElement('div')
+        fileRow.className = 'user-files'
+        node.insertBefore(fileRow, node.querySelector('.user-bubble'))
+      }
+      fileRow.hidden = false
+      const sig = validFiles.map(f => f.path).join('|')
+      if (fileRow.dataset.sig !== sig) {
+        fileRow.dataset.sig = sig
+        fileRow.replaceChildren()
+        for (const f of validFiles) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'user-file-chip'
+          btn.title = `在文件夹中显示：${f.path}`
+          const ico = document.createElement('span')
+          ico.textContent = dropItemIcon(f)
+          const label = document.createElement('span')
+          label.textContent = f.name || f.path
+          btn.append(ico, label)
+          btn.addEventListener('click', () => { void api.revealPath?.(f.path) })
+          fileRow.append(btn)
+        }
+      }
+    }
+  }
+
   function syncUserImage(node, image) {
     const shot = node.querySelector('.user-shot')
     if (shot === null) return
@@ -1978,6 +2559,7 @@ function main() {
     if (block.kind === 'user') {
       node.querySelector('.user-bubble').textContent = block.text
       syncUserImage(node, block.image)
+      syncUserAttachments(node, block.images, block.files)
     } else if (block.kind === 'notice') {
       // Settled at creation; nothing per-update.
     } else if (block.kind === 'reasoning') {
@@ -2868,7 +3450,11 @@ function main() {
   })
   async function submitComposer() {
     const text = promptText(prompt).trim()
-    if (text === '') return
+    const filePaths = stagedFiles.map(item => item.path)
+    if (text === '') {
+      if (filePaths.length > 0) showHint('请输入想对附件做什么')
+      return
+    }
     if (text.length > PROMPT_LIMIT) {
       status.textContent = messages.tooLong
       return
@@ -2883,10 +3469,11 @@ function main() {
     clearPrompt()
     setAttachedSelection('')
     clearLassoChip()
+    if (filePaths.length > 0) clearStagedFiles()
     setHistoryOpen(false)
     setPermissionOpen(false)
     pinToLatest()
-    api.send(payload, lassoId)
+    api.send(payload, lassoId, filePaths.length > 0 ? filePaths : undefined)
   }
   prompt.addEventListener('input', () => {
     syncComposerHeight()
@@ -3014,7 +3601,10 @@ function main() {
     permission = preset
     renderPermission()
   })
-  api.onReset(() => { stage({ type: 'reset' }) })
+  api.onReset(() => {
+    clearStagedFiles()
+    stage({ type: 'reset' })
+  })
   api.onPin?.(() => { void pinFromHost() })
   api.onRemoteOrb?.((payload) => {
     if (payload?.action === 'pin') {
