@@ -482,7 +482,7 @@ describe('settings section', () => {
     assert.equal(page.spec.id, 'orb')
     assert.equal(page.spec.order, 25)
     assert.equal(page.spec.name, 'settings.section')
-    assert.equal(page.spec.label(), '悬浮球')
+    assert.equal(page.spec.label(), 'dsh-orb悬浮球')
     let view = page.render()
     await page.flush()
     view = page.render()
@@ -854,13 +854,13 @@ describe('settings section', () => {
 
   it('follows the main window locale on <html lang>', () => {
     const page = loadSection()
-    assert.equal(page.spec.label(), '悬浮球', 'zh-CN navigator with no lang stays Chinese')
+    assert.equal(page.spec.label(), 'dsh-orb悬浮球', 'zh-CN navigator with no lang stays Chinese')
     page.setLang('en')
     assert.equal(page.spec.label(), 'Floating ball')
     page.setLang('zh-CN')
-    assert.equal(page.spec.label(), '悬浮球')
+    assert.equal(page.spec.label(), 'dsh-orb悬浮球')
     page.setLang('')
-    assert.equal(page.spec.label(), '悬浮球', 'no lang falls back to the browser languages')
+    assert.equal(page.spec.label(), 'dsh-orb悬浮球', 'no lang falls back to the browser languages')
   })
 
   it('opens the armed jump target once and confirms it without re-opening', async () => {
@@ -1751,7 +1751,7 @@ describe('settings section', () => {
     assert.equal(page.mesh.spec.id, 'orb-mesh')
     assert.equal(page.mesh.spec.order, 26)
     assert.equal(page.mesh.spec.name, 'settings.section')
-    assert.equal(page.mesh.spec.label(), '互联')
+    assert.equal(page.mesh.spec.label(), 'dsh-orb互联')
 
     let view = page.renderMesh()
     await page.flush()

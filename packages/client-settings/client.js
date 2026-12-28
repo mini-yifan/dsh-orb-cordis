@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
     const React = require('react')
 
     const zh = {
-      nav: '悬浮球',
+      nav: 'dsh-orb悬浮球',
       intro: '更改写入当前配置。',
       linux: '悬浮球在 Linux 上不可用。',
       error: '无法加载悬浮球设置。',
@@ -267,7 +267,7 @@ window.__ModuleLoader__.load({
       meshCardDescription: '管理多设备互联、连接状态与本机名称，点击直接进入互联设置。',
       meshCardOpen: '进入互联设置',
       mesh: {
-        nav: '互联',
+        nav: 'dsh-orb互联',
         intro: '连接其他设备，查看并继续它们的会话。',
         mock: '静态假数据',
         loading: '正在读取互联状态…',
