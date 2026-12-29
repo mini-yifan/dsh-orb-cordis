@@ -28,6 +28,11 @@ export function defaultAvatarPath(): string {
   return join(helperRoot(), 'assets', 'deepseek-avatar-square.gif')
 }
 
+/** Bundled static PNG of the default avatar. */
+export function defaultStaticAvatarPath(): string {
+  return join(helperRoot(), 'assets', 'deepseek-avatar-square.png')
+}
+
 /** Built-in avatar GIFs. The ball loads them from disk, the settings page over the route. */
 export function presetAvatarDir(): string {
   return join(helperRoot(), 'assets', 'avatars')

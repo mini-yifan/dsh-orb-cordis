@@ -9,6 +9,7 @@ import { profileDirectory, ProfileStore } from './preferences.ts'
 import { registerOrbRoutes } from './routes.ts'
 import { openSystemUrl } from './selection.ts'
 import { installOrbServices, watchOrbPermissions } from './services.ts'
+import { computeOrbAvatarVersion, readRemoteOrbAvatar } from './remote-orb-avatar.ts'
 import { watchAppearance } from './appearance.ts'
 import { OrbRuntime, type OrbContext } from './orb.ts'
 import { exemptReleaseAge, ownPackage, UpdateChecker } from './update.ts'
@@ -82,6 +83,8 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
     insertDraft: (text) => runtime.insertDraft(text),
     submitPrompt: (text) => runtime.submitRemotePrompt(text),
     openMain: () => runtime.openMainWindow(),
+    orbAvatarVersion: () => computeOrbAvatarVersion(store),
+    getOrbAvatar: () => readRemoteOrbAvatar(store),
   })
   // The official plugin manager mounts after this plugin, so it is read live and an
   // absent one only costs the one-click upgrade: the check and the notice stay.

@@ -109,9 +109,22 @@ describe('remote-input pure helpers', () => {
       insertDraft: (text) => { calls.push(`draft:${text}`); return true },
       submitPrompt: (text) => { calls.push(`send:${text}`); return true },
       openMain: () => { calls.push('openMain') },
+      orbAvatarVersion: () => 'preset:heart:123',
+      getOrbAvatar: async () => ({
+        version: 'preset:heart:123',
+        mime: 'image/png',
+        dataBase64: 'iVBORw0KGgo=',
+      }),
     })
     const secondStatus = await second.status()
     assert.equal(secondStatus.supported, status.supported)
+    assert.equal(secondStatus.orbAvatarVersion, 'preset:heart:123')
+    const orbAvatar = await second.orbAvatar?.()
+    assert.deepEqual(orbAvatar, {
+      version: 'preset:heart:123',
+      mime: 'image/png',
+      dataBase64: 'iVBORw0KGgo=',
+    })
     // orb and app events route cleanly without requiring OS HID injection.
     const pinRes = await second.apply([{ type: 'orb', action: 'pin' }])
     assert.deepEqual(pinRes, { ok: true, applied: 1 })

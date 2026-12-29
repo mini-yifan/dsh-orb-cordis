@@ -14,8 +14,10 @@ import {
   scanDesktopApps,
   type RemoteDesktopAppsResult,
 } from './remote-apps.ts'
+import type { RemoteOrbAvatarResult } from './remote-orb-avatar.ts'
 
 export type { RemoteDesktopApp, RemoteDesktopAppsResult } from './remote-apps.ts'
+export type { RemoteOrbAvatarResult } from './remote-orb-avatar.ts'
 
 export type RemoteInputButton = 'left' | 'right' | 'middle'
 
@@ -36,6 +38,8 @@ export interface RemoteOrbControl {
   insertDraft(text: string): boolean
   submitPrompt?(text: string): boolean
   openMain?(): Promise<void> | void
+  orbAvatarVersion?(): string | undefined
+  getOrbAvatar?(): Promise<RemoteOrbAvatarResult | null> | RemoteOrbAvatarResult | null
 }
 
 export interface RemoteInputStatusResult {
@@ -43,6 +47,7 @@ export interface RemoteInputStatusResult {
   readonly platform: string
   readonly accessibilityGranted: boolean
   readonly reason?: string
+  readonly orbAvatarVersion?: string
 }
 
 export interface RemoteInputSendResult {
@@ -55,6 +60,7 @@ export interface RemoteInputHandler {
   status(): Promise<RemoteInputStatusResult> | RemoteInputStatusResult
   apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult>
   listApps?(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> | RemoteDesktopAppsResult
+  orbAvatar?(): Promise<RemoteOrbAvatarResult | null> | RemoteOrbAvatarResult | null
   releaseAll(): Promise<void> | void
   dispose?(): void
 }
@@ -573,9 +579,16 @@ function createMacRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
 
   return {
     status(): RemoteInputStatusResult {
+      const orbAvatarVersion = orbControl?.orbAvatarVersion?.()
       const cg = ensureApi()
       if (!cg) {
-        return { supported: false, platform: 'darwin', accessibilityGranted: false, reason: 'native_unavailable' }
+        return {
+          supported: false,
+          platform: 'darwin',
+          accessibilityGranted: false,
+          reason: 'native_unavailable',
+          ...(orbAvatarVersion ? { orbAvatarVersion } : {}),
+        }
       }
       const granted = cg.axIsProcessTrusted()
       return {
@@ -583,6 +596,7 @@ function createMacRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
         platform: 'darwin',
         accessibilityGranted: granted,
         ...(granted ? {} : { reason: 'accessibility_required' }),
+        ...(orbAvatarVersion ? { orbAvatarVersion } : {}),
       }
     },
     async apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult> {
@@ -673,6 +687,9 @@ function createMacRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
     },
     listApps(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> {
       return scanDesktopApps('darwin', options)
+    },
+    async orbAvatar(): Promise<RemoteOrbAvatarResult | null> {
+      return (await orbControl?.getOrbAvatar?.()) ?? null
     },
     releaseAll,
     dispose() {
@@ -944,11 +961,23 @@ function createWinRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
 
   return {
     status(): RemoteInputStatusResult {
+      const orbAvatarVersion = orbControl?.orbAvatarVersion?.()
       const win = ensureApi()
       if (!win) {
-        return { supported: false, platform: 'win32', accessibilityGranted: false, reason: 'native_unavailable' }
+        return {
+          supported: false,
+          platform: 'win32',
+          accessibilityGranted: false,
+          reason: 'native_unavailable',
+          ...(orbAvatarVersion ? { orbAvatarVersion } : {}),
+        }
       }
-      return { supported: true, platform: 'win32', accessibilityGranted: true }
+      return {
+        supported: true,
+        platform: 'win32',
+        accessibilityGranted: true,
+        ...(orbAvatarVersion ? { orbAvatarVersion } : {}),
+      }
     },
     async apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult> {
       const needsHid = events.some(ev => ev.type !== 'orb' && ev.type !== 'app')
@@ -1050,6 +1079,9 @@ function createWinRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
     },
     listApps(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> {
       return scanDesktopApps('win32', options)
+    },
+    async orbAvatar(): Promise<RemoteOrbAvatarResult | null> {
+      return (await orbControl?.getOrbAvatar?.()) ?? null
     },
     releaseAll,
     dispose() {
