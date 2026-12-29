@@ -107,15 +107,21 @@ describe('remote-input pure helpers', () => {
     const second = createRemoteInputService('darwin', {
       openAndPin: () => { calls.push('pin'); return true },
       insertDraft: (text) => { calls.push(`draft:${text}`); return true },
+      submitPrompt: (text) => { calls.push(`send:${text}`); return true },
+      openMain: () => { calls.push('openMain') },
     })
     const secondStatus = await second.status()
     assert.equal(secondStatus.supported, status.supported)
-    // orb events route directly to helper IPC without requiring OS HID injection.
+    // orb and app events route cleanly without requiring OS HID injection.
     const pinRes = await second.apply([{ type: 'orb', action: 'pin' }])
     assert.deepEqual(pinRes, { ok: true, applied: 1 })
     const draftRes = await second.apply([{ type: 'orb', action: 'draft', text: '测试草稿' }])
     assert.deepEqual(draftRes, { ok: true, applied: 1 })
-    assert.deepEqual(calls, ['pin', 'draft:测试草稿'])
+    const sendRes = await second.apply([{ type: 'orb', action: 'send', text: '直接执行' }])
+    assert.deepEqual(sendRes, { ok: true, applied: 1 })
+    const launchRes = await second.apply([{ type: 'app', action: 'launch', appId: 'deepseek-harness' }])
+    assert.deepEqual(launchRes, { ok: true, applied: 1 })
+    assert.deepEqual(calls, ['pin', 'draft:测试草稿', 'send:直接执行', 'openMain'])
     service.dispose?.()
     second.dispose?.()
   })

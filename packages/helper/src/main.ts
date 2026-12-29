@@ -824,11 +824,11 @@ function deliver(message: unknown): void {
   }
   if (record.type === 'remote-orb') {
     const action = (record as { action?: unknown }).action
-    if (action === 'pin' || action === 'draft') {
+    if (action === 'pin' || action === 'draft' || action === 'send') {
       const text = typeof (record as { text?: unknown }).text === 'string'
         ? (record as { text: string }).text
         : undefined
-      if (action === 'draft' || !ballExpanded) {
+      if (action === 'draft' || action === 'send' || !ballExpanded) {
         win.show()
         win.focus()
       }

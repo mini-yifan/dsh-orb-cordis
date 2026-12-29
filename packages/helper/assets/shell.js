@@ -3617,6 +3617,10 @@ function main() {
       void showWorkPanel().then(() => { prompt.focus() })
       return
     }
+    if (payload?.action === 'send' && typeof payload.text === 'string' && payload.text.trim() !== '') {
+      void showWorkPanel().then(() => acceptVoicePrompt(payload.text))
+      return
+    }
     void showWorkPanel().then(() => {
       prompt.focus()
       if (payload?.action === 'draft' && typeof payload.text === 'string' && payload.text !== '') {

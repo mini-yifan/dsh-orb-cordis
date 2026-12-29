@@ -2064,6 +2064,18 @@ export class OrbRuntime {
     return true
   }
 
+  /** Expand, pin, and immediately submit a remote voice prompt to the floating ball Agent. */
+  submitRemotePrompt(text: string): boolean {
+    if (this.sockets.size === 0) return false
+    this.broadcast({ type: 'remote-orb', action: 'send', text })
+    return true
+  }
+
+  /** Bring the DeepSeek Harness desktop main window to the foreground. */
+  async openMainWindow(): Promise<void> {
+    await this.openMain()
+  }
+
   /**
    * Every chrome handle the connected helpers reported.
    * The Windows observation walk skips these, so the ball never becomes the window the

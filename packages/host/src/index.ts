@@ -80,6 +80,8 @@ export function apply(ctx: OrbContext, config: { autoStart?: boolean; defaultSer
   const remoteInput = installOrbServices(ctx, store, {
     openAndPin: () => runtime.openAndPin(),
     insertDraft: (text) => runtime.insertDraft(text),
+    submitPrompt: (text) => runtime.submitRemotePrompt(text),
+    openMain: () => runtime.openMainWindow(),
   })
   // The official plugin manager mounts after this plugin, so it is read live and an
   // absent one only costs the one-click upgrade: the check and the notice stay.

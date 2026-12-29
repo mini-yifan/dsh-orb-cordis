@@ -9,6 +9,13 @@
 
 import { execFile } from 'node:child_process'
 import { requireKoffi } from './native-images.ts'
+import {
+  launchAndFocusDesktopApp,
+  scanDesktopApps,
+  type RemoteDesktopAppsResult,
+} from './remote-apps.ts'
+
+export type { RemoteDesktopApp, RemoteDesktopAppsResult } from './remote-apps.ts'
 
 export type RemoteInputButton = 'left' | 'right' | 'middle'
 
@@ -20,12 +27,15 @@ export type RemoteInputEvent =
   | { readonly type: 'scroll'; readonly dx: number; readonly dy: number }
   | { readonly type: 'key'; readonly keys: readonly string[] }
   | { readonly type: 'text'; readonly text: string; readonly submit?: boolean }
-  | { readonly type: 'orb'; readonly action: 'pin' | 'draft'; readonly text?: string }
+  | { readonly type: 'orb'; readonly action: 'pin' | 'draft' | 'send'; readonly text?: string }
+  | { readonly type: 'app'; readonly action: 'launch'; readonly appId: string; readonly target?: string; readonly name?: string }
   | { readonly type: 'releaseAll' }
 
 export interface RemoteOrbControl {
   openAndPin(): boolean
   insertDraft(text: string): boolean
+  submitPrompt?(text: string): boolean
+  openMain?(): Promise<void> | void
 }
 
 export interface RemoteInputStatusResult {
@@ -44,6 +54,7 @@ export interface RemoteInputSendResult {
 export interface RemoteInputHandler {
   status(): Promise<RemoteInputStatusResult> | RemoteInputStatusResult
   apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult>
+  listApps?(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> | RemoteDesktopAppsResult
   releaseAll(): Promise<void> | void
   dispose?(): void
 }
@@ -575,7 +586,7 @@ function createMacRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
       }
     },
     async apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult> {
-      const needsHid = events.some(ev => ev.type !== 'orb')
+      const needsHid = events.some(ev => ev.type !== 'orb' && ev.type !== 'app')
       const cg = needsHid ? ensureApi() : null
       if (needsHid) {
         if (!cg) throw createInputError('FEATURE_NOT_SUPPORTED', 'macOS CoreGraphics backend is unavailable.')
@@ -588,12 +599,28 @@ function createMacRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
       let batchPos: MacPoint | undefined
       for (const ev of events) {
         if (ev.type === 'orb') {
-          const ok = ev.action === 'pin'
-            ? (orbControl?.openAndPin() ?? false)
-            : (typeof ev.text === 'string' && ev.text.length > 0
-                ? (orbControl?.insertDraft(ev.text) ?? false)
-                : (orbControl?.openAndPin() ?? false))
+          let ok = false
+          if (ev.action === 'pin') {
+            ok = orbControl?.openAndPin() ?? false
+          } else if (ev.action === 'send' && typeof ev.text === 'string' && ev.text.length > 0) {
+            ok = orbControl?.submitPrompt?.(ev.text) ?? orbControl?.insertDraft(ev.text) ?? false
+          } else if (typeof ev.text === 'string' && ev.text.length > 0) {
+            ok = orbControl?.insertDraft(ev.text) ?? false
+          } else {
+            ok = orbControl?.openAndPin() ?? false
+          }
           if (!ok) warning = 'orb_unavailable'
+          applied += 1
+          continue
+        }
+        if (ev.type === 'app') {
+          const macCg = ensureApi()
+          const res = await launchAndFocusDesktopApp('darwin', ev, {
+            ...(orbControl?.openMain ? { openMain: orbControl.openMain } : {}),
+            macAccessibilityGranted: () => macCg?.axIsProcessTrusted() === true,
+            ...(macCg ? { sendKeyCombo: (keys) => postKeyCombo(macCg, keys) } : {}),
+          })
+          if (!res.ok && res.warning) warning = res.warning
           applied += 1
           continue
         }
@@ -643,6 +670,9 @@ function createMacRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
         applied += 1
       }
       return { ok: true, applied, ...(warning ? { warning } : {}) }
+    },
+    listApps(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> {
+      return scanDesktopApps('darwin', options)
     },
     releaseAll,
     dispose() {
@@ -921,7 +951,7 @@ function createWinRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
       return { supported: true, platform: 'win32', accessibilityGranted: true }
     },
     async apply(events: readonly RemoteInputEvent[]): Promise<RemoteInputSendResult> {
-      const needsHid = events.some(ev => ev.type !== 'orb')
+      const needsHid = events.some(ev => ev.type !== 'orb' && ev.type !== 'app')
       const win = needsHid ? ensureApi() : null
       if (needsHid && !win) {
         throw createInputError('FEATURE_NOT_SUPPORTED', 'Windows SendInput backend is unavailable.')
@@ -931,12 +961,27 @@ function createWinRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
       let warning: string | undefined
       for (const ev of events) {
         if (ev.type === 'orb') {
-          const ok = ev.action === 'pin'
-            ? (orbControl?.openAndPin() ?? false)
-            : (typeof ev.text === 'string' && ev.text.length > 0
-                ? (orbControl?.insertDraft(ev.text) ?? false)
-                : (orbControl?.openAndPin() ?? false))
+          let ok = false
+          if (ev.action === 'pin') {
+            ok = orbControl?.openAndPin() ?? false
+          } else if (ev.action === 'send' && typeof ev.text === 'string' && ev.text.length > 0) {
+            ok = orbControl?.submitPrompt?.(ev.text) ?? orbControl?.insertDraft(ev.text) ?? false
+          } else if (typeof ev.text === 'string' && ev.text.length > 0) {
+            ok = orbControl?.insertDraft(ev.text) ?? false
+          } else {
+            ok = orbControl?.openAndPin() ?? false
+          }
           if (!ok) warning = 'orb_unavailable'
+          applied += 1
+          continue
+        }
+        if (ev.type === 'app') {
+          const winApi = ensureApi()
+          const res = await launchAndFocusDesktopApp('win32', ev, {
+            ...(orbControl?.openMain ? { openMain: orbControl.openMain } : {}),
+            ...(winApi ? { sendKeyCombo: (keys) => { sendKeyCombo(winApi, keys) } } : {}),
+          })
+          if (!res.ok && res.warning) warning = res.warning
           applied += 1
           continue
         }
@@ -1002,6 +1047,9 @@ function createWinRemoteInputHandler(orbControl?: RemoteOrbControl): RemoteInput
         applied,
         ...(outWarning ? { warning: outWarning } : {}),
       }
+    },
+    listApps(options?: { includeAll?: boolean }): Promise<RemoteDesktopAppsResult> {
+      return scanDesktopApps('win32', options)
     },
     releaseAll,
     dispose() {
