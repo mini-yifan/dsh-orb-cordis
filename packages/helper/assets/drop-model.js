@@ -16,18 +16,38 @@ export function formatDropBytes(bytes) {
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
-export function dropItemIcon(item) {
-  if (!item) return '📄'
-  if (item.kind === 'dir') return '📁'
-  if (item.isImage) return '🖼'
+export function dropItemIconKind(item) {
+  if (!item) return 'file'
+  if (item.kind === 'dir') return 'dir'
+  if (item.isImage) return 'image'
   const name = String(item.name || '').toLowerCase()
-  if (/\.(zip|tar|gz|7z|rar|bz2)$/.test(name)) return '🗜'
-  if (/\.(docx?|pptx?|xlsx?|pdf|md|txt|csv|rtf|key|pages|numbers)$/.test(name)) return '📄'
-  return '📎'
+  if (/\.(zip|tar|gz|7z|rar|bz2)$/.test(name)) return 'archive'
+  if (/\.(docx?|pptx?|xlsx?|pdf|md|txt|csv|rtf|key|pages|numbers)$/.test(name)) return 'doc'
+  return 'file'
+}
+
+export function platformIconKind(platform) {
+  switch (platform) {
+    case 'android': return 'android'
+    case 'win32': return 'win32'
+    case 'darwin': return 'darwin'
+    case 'linux': return 'linux'
+    default: return 'default'
+  }
+}
+
+export function dropItemIcon(item) {
+  switch (dropItemIconKind(item)) {
+    case 'dir': return '📁'
+    case 'image': return '🖼'
+    case 'archive': return '🗜'
+    case 'doc': return '📄'
+    default: return '📎'
+  }
 }
 
 export function platformIcon(platform) {
-  switch (platform) {
+  switch (platformIconKind(platform)) {
     case 'android': return '📱'
     case 'win32': return '🖥'
     case 'darwin': return '💻'

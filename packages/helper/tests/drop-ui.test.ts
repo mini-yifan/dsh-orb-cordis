@@ -9,7 +9,9 @@ import {
   backupButtonPresentation,
   computeStagedTotals,
   dragEventHasFiles,
+  dropItemIconKind,
   mergeStagedDropItems,
+  platformIconKind,
   selectDropPeers,
   shouldShowBackupButton,
 } from '../assets/drop-model.js'
@@ -103,6 +105,30 @@ describe('drop-model (Plan B bar & pure-hidden backup button)', () => {
     assert.equal(dragEventHasFiles({ dataTransfer: { types: ['public.file-url'] } }), true)
     assert.equal(dragEventHasFiles({ dataTransfer: { types: ['text/plain'], items: [{ kind: 'file' }] } }), true)
     assert.equal(dragEventHasFiles({ dataTransfer: { types: ['text/plain'], items: [{ kind: 'string' }], files: [] } }), false)
+  })
+
+  it('classifies drop item and platform icon kinds for monochrome SVG rendering', () => {
+    assert.equal(dropItemIconKind(null), 'file')
+    assert.equal(dropItemIconKind({ kind: 'dir', name: 'docs' }), 'dir')
+    assert.equal(dropItemIconKind({ kind: 'file', name: 'shot.png', isImage: true }), 'image')
+    assert.equal(dropItemIconKind({ kind: 'file', name: 'backup.zip' }), 'archive')
+    assert.equal(dropItemIconKind({ kind: 'file', name: 'deck.pptx' }), 'doc')
+    assert.equal(dropItemIconKind({ kind: 'file', name: 'binary.bin' }), 'file')
+
+    assert.equal(platformIconKind('android'), 'android')
+    assert.equal(platformIconKind('win32'), 'win32')
+    assert.equal(platformIconKind('darwin'), 'darwin')
+    assert.equal(platformIconKind('linux'), 'linux')
+    assert.equal(platformIconKind('unknown'), 'default')
+  })
+
+  it('keeps #drop-dock free of --strip-w double offsets and wraps devices cleanly', () => {
+    const helperRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+    const css = readFileSync(join(helperRoot, 'assets/floating.css'), 'utf8').replaceAll('\r\n', '\n')
+    assert.equal(css.includes('has-strip.strip-left #drop-dock'), false)
+    assert.equal(css.includes('has-strip.strip-right #drop-dock'), false)
+    assert.match(css, /#drop-action-bar \{[\s\S]*?flex-wrap:\s*wrap;/)
+    assert.match(css, /#file-drop-clear \{[\s\S]*?white-space:\s*nowrap;/)
   })
 
   it('allowlists /drop/* routes in helper MESH_PATH and keeps darwin ball below NSDraggingWindowLevel', () => {

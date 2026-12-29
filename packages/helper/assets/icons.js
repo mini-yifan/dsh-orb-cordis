@@ -34,6 +34,12 @@ export const DEVICES_ICON = '<rect x="2.2" y="3" width="11.6" height="7.6" rx="1
 export const REFRESH = '<path d="M13.2 8A5.2 5.2 0 1 1 11.7 4.3" stroke="currentColor"></path><path d="M13.2 3V6.6H9.6" stroke="currentColor"></path>'
 export const SETTINGS = '<path d="M2.5 5H13.5" stroke="currentColor"></path><path d="M2.5 11H13.5" stroke="currentColor"></path><circle cx="6" cy="5" r="1.6" fill="currentColor" stroke="none"></circle><circle cx="10.2" cy="11" r="1.6" fill="currentColor" stroke="none"></circle>'
 export const ARROW_LEFT = '<path d="M9.8 3.5L5.2 8L9.8 12.5" stroke="currentColor"></path>'
+export const FILE_ICON = '<path d="M4.2 2.2H9.6L12.6 5.2V12.8C12.6 13.4 12.1 13.8 11.5 13.8H4.2C3.6 13.8 3.2 13.4 3.2 12.8V3.2C3.2 2.6 3.6 2.2 4.2 2.2Z" stroke="currentColor"></path><path d="M9.4 2.2V5.4H12.6" stroke="currentColor"></path>'
+export const IMAGE_ICON = '<rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" stroke="currentColor"></rect><circle cx="5.8" cy="6.2" r="1.1" stroke="currentColor"></circle><path d="M2.6 11.2L6.2 7.8L9.2 10.6L11.2 8.8L13.5 11.2" stroke="currentColor"></path>'
+export const ARCHIVE_ICON = '<rect x="2.4" y="2.8" width="11.2" height="10.4" rx="1.4" stroke="currentColor"></rect><path d="M2.4 6.2H13.6" stroke="currentColor"></path><path d="M6.4 9H9.6" stroke="currentColor"></path>'
+export const LAPTOP_ICON = '<rect x="2.6" y="3.2" width="10.8" height="7.2" rx="1.2" stroke="currentColor"></rect><path d="M1.4 12.4H14.6" stroke="currentColor"></path>'
+export const PHONE_ICON = '<rect x="4.4" y="1.8" width="7.2" height="12.4" rx="1.5" stroke="currentColor"></rect><path d="M7.1 11.8H8.9" stroke="currentColor"></path>'
+export const LINUX_ICON = '<rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.5" stroke="currentColor"></rect><path d="M4.8 6.4L7 8.2L4.8 10" stroke="currentColor"></path><path d="M8.6 10H11.2" stroke="currentColor"></path>'
 
 /** StateDot ongoing spinner (viewBox 24), StateDot.tsx. */
 export function stateSpinner() {

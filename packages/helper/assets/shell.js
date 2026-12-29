@@ -8,17 +8,18 @@ import {
 import { upgradeCodeBlocks } from './highlight.js'
 import { typesetMath } from './math.js'
 import {
-  icon, THINK, CHEVRON_DOWN, CHEVRON_UP, SEARCH, GLOBE, BROWSE, EDIT, CODE, API, SPARKLE, COPY, CHECK, CLOSE, stateSpinner,
+  icon, THINK, CHEVRON_DOWN, CHEVRON_UP, SEARCH, GLOBE, BROWSE, FOLDER, EDIT, CODE, API, SPARKLE, COPY, CHECK, CLOSE,
+  DEVICES_ICON, FILE_ICON, IMAGE_ICON, ARCHIVE_ICON, LAPTOP_ICON, PHONE_ICON, LINUX_ICON, stateSpinner,
 } from './icons.js'
 import {
   backupButtonPresentation,
   computeStagedTotals,
   dragEventHasFiles,
-  dropItemIcon,
+  dropItemIconKind,
   dropItemMeta,
   formatDropBytes,
   mergeStagedDropItems,
-  platformIcon,
+  platformIconKind,
   selectDropPeers,
   shouldShowBackupButton,
 } from './drop-model.js'
@@ -375,6 +376,24 @@ function main() {
   let dragDepth = 0
   const basePromptPlaceholder = () => (messages.inputPlaceholder || '')
 
+  function dropFileSvg(item, size = 13) {
+    switch (dropItemIconKind(item)) {
+      case 'dir': return icon(FOLDER, size)
+      case 'image': return icon(IMAGE_ICON, size)
+      case 'archive': return icon(ARCHIVE_ICON, size)
+      default: return icon(FILE_ICON, size)
+    }
+  }
+
+  function dropPlatformSvg(platform, size = 13) {
+    switch (platformIconKind(platform)) {
+      case 'android': return icon(PHONE_ICON, size)
+      case 'win32': return icon(DEVICES_ICON, size)
+      case 'linux': return icon(LINUX_ICON, size)
+      default: return icon(LAPTOP_ICON, size)
+    }
+  }
+
   function syncDropDockHeight() {
     if (!dropDock || dropDock.hidden) {
       document.documentElement.style.setProperty('--drop-dock', '0px')
@@ -384,10 +403,17 @@ function main() {
     document.documentElement.style.setProperty('--drop-dock', `${Math.max(0, h)}px`)
   }
 
+  if (dropDock && typeof ResizeObserver === 'function') {
+    const dropDockResize = new ResizeObserver(() => {
+      syncDropDockHeight()
+    })
+    dropDockResize.observe(dropDock)
+  }
+
   function syncPromptDropHint() {
     if (!prompt) return
     if (stagedFiles.length > 0) {
-      prompt.dataset.placeholder = '点击上方设备直发/备份，或直接输入让 AI 处理这些附件...'
+      prompt.dataset.placeholder = '点击上方设备发送，或直接输入问 AI...'
     } else {
       prompt.dataset.placeholder = basePromptPlaceholder()
     }
@@ -407,7 +433,9 @@ function main() {
     }
     const totals = computeStagedTotals(stagedFiles)
     if (dropCount) {
-      dropCount.textContent = `已拖入 ${stagedFiles.length} 项（${totals.totalFiles} 个文件 · ${formatDropBytes(totals.totalBytes)}）`
+      dropCount.textContent = stagedFiles.length === 1 && totals.totalFiles === 1
+        ? `已暂存 1 个文件 · ${formatDropBytes(totals.totalBytes)}`
+        : `已暂存 ${stagedFiles.length} 项（${totals.totalFiles} 个文件 · ${formatDropBytes(totals.totalBytes)}）`
     }
     if (dropChips) {
       dropChips.replaceChildren()
@@ -418,7 +446,8 @@ function main() {
         chip.title = item.path
         const ico = document.createElement('span')
         ico.className = 'drop-chip-icon'
-        ico.textContent = dropItemIcon(item)
+        ico.dataset.kind = dropItemIconKind(item)
+        ico.replaceChildren(dropFileSvg(item, 13))
         const name = document.createElement('span')
         name.className = 'drop-chip-name'
         name.textContent = item.name
@@ -429,7 +458,7 @@ function main() {
         rm.type = 'button'
         rm.className = 'drop-chip-remove'
         rm.setAttribute('aria-label', `移除 ${item.name}`)
-        rm.textContent = '×'
+        rm.replaceChildren(icon(CLOSE, 11))
         rm.addEventListener('click', (e) => {
           e.stopPropagation()
           stagedFiles = stagedFiles.filter(f => f.path !== item.path)
@@ -449,33 +478,45 @@ function main() {
         btn.type = 'button'
         btn.className = 'drop-peer-btn'
         const st = dropPeerStates.get(peer.nodeId)
-        const label = document.createElement('span')
+        const ico = document.createElement('span')
+        ico.className = 'drop-peer-icon'
+        ico.replaceChildren(dropPlatformSvg(peer.platform, 13))
+        const name = document.createElement('span')
+        name.className = 'drop-peer-name'
+        name.textContent = peer.name
+        btn.append(ico, name)
         if (st?.status === 'preparing' || st?.status === 'sending') {
+          const pct = Math.max(0, Math.min(99, Math.round(st.percent || 0)))
           btn.dataset.state = 'sending'
-          label.textContent = `${platformIcon(peer.platform)} ${peer.name} ${st.percent || 0}%`
+          btn.style.setProperty('--drop-progress', `${pct}%`)
+          const meta = document.createElement('span')
+          meta.className = 'drop-peer-meta'
+          meta.textContent = `${pct}%`
           const cancelX = document.createElement('span')
           cancelX.className = 'drop-peer-cancel'
-          cancelX.textContent = '×'
+          cancelX.replaceChildren(icon(CLOSE, 10))
           cancelX.title = '取消快传'
           cancelX.addEventListener('click', (e) => {
             e.stopPropagation()
             if (st.jobId) void cancelDropJob(peer.nodeId, st.jobId)
           })
-          btn.append(label, cancelX)
+          btn.append(meta, cancelX)
         } else if (st?.status === 'done') {
           btn.dataset.state = 'done'
-          label.textContent = `${platformIcon(peer.platform)} ${peer.name} ✓`
+          const status = document.createElement('span')
+          status.className = 'drop-peer-status'
+          status.replaceChildren(icon(CHECK, 12))
           btn.title = '已发送（可再次点击重发）'
-          btn.append(label)
+          btn.append(status)
         } else if (st?.status === 'failed') {
           btn.dataset.state = 'failed'
-          label.textContent = `${platformIcon(peer.platform)} ${peer.name} !`
+          const status = document.createElement('span')
+          status.className = 'drop-peer-status'
+          status.textContent = '!'
           btn.title = st.error || '发送失败，点击重试'
-          btn.append(label)
+          btn.append(status)
         } else {
-          label.textContent = `${platformIcon(peer.platform)} ${peer.name}`
           btn.title = `快传至「${peer.name}」（0 Token，不写入超级记忆）`
-          btn.append(label)
         }
         btn.addEventListener('click', () => {
           if (st?.status === 'preparing' || st?.status === 'sending') return
@@ -500,6 +541,11 @@ function main() {
         const view = backupButtonPresentation(backupStatusSnapshot, dropBackupState, dropBackupPercent, dropBackupError)
         dropBackupBtn.dataset.state = view.state
         dropBackupBtn.title = view.title
+        if (view.state === 'running') {
+          dropBackupBtn.style.setProperty('--drop-progress', `${Math.max(0, Math.min(99, Math.round(dropBackupPercent || 0)))}%`)
+        } else {
+          dropBackupBtn.style.removeProperty('--drop-progress')
+        }
         if (dropBackupLabel) dropBackupLabel.textContent = view.text
       }
     }
@@ -2440,7 +2486,8 @@ function main() {
           btn.className = 'user-file-chip'
           btn.title = `在文件夹中显示：${f.path}`
           const ico = document.createElement('span')
-          ico.textContent = dropItemIcon(f)
+          ico.className = 'user-file-icon'
+          ico.replaceChildren(dropFileSvg(f, 12))
           const label = document.createElement('span')
           label.textContent = f.name || f.path
           btn.append(ico, label)
