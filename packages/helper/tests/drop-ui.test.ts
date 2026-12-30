@@ -131,6 +131,26 @@ describe('drop-model (Plan B bar & pure-hidden backup button)', () => {
     assert.match(css, /#file-drop-clear \{[\s\S]*?white-space:\s*nowrap;/)
   })
 
+  it('persists the drop tray across orb collapse/re-expand and conversation resets', () => {
+    const helperRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+    const shell = readFileSync(join(helperRoot, 'assets/shell.js'), 'utf8').replaceAll('\r\n', '\n')
+
+    const setExpandedMatch = shell.match(/async function setExpanded\(next, force = false\) \{([\s\S]*?)\n  \}\n\n  function scheduleCollapse/)
+    assert.ok(setExpandedMatch && setExpandedMatch[1], 'expected setExpanded function in shell.js')
+    const setExpandedBody = setExpandedMatch[1]
+    assert.equal(setExpandedBody.includes('stagedFiles = []'), false)
+    assert.match(setExpandedBody, /if \(stagedFiles\.length > 0\) \{\n\s+renderDropUI\(\)\n\s+void refreshDropTargets\(\)\n\s+ensureDropPolling\(\)\n\s+\}/)
+
+    const onResetMatch = shell.match(/api\.onReset\(\(\) => \{([\s\S]*?)\}\)/)
+    assert.ok(onResetMatch && onResetMatch[1], 'expected api.onReset handler in shell.js')
+    assert.equal(onResetMatch[1].includes('clearStagedFiles'), false)
+
+    assert.match(shell, /dropDock\.offsetHeight \|\| dropDock\.getBoundingClientRect\(\)\.height/)
+    assert.match(shell, /if \(merged\.added > 0\) \{\n\s+resetCompletedDropStates\(\)\n\s+\}/)
+    assert.match(shell, /async function submitComposer\(\) \{[\s\S]*?if \(filePaths\.length > 0\) clearStagedFiles\(\)/)
+    assert.match(shell, /async function acceptVoicePrompt\(text\) \{[\s\S]*?if \(filePaths\.length > 0\) clearStagedFiles\(\)/)
+  })
+
   it('allowlists /drop/* routes in helper MESH_PATH and keeps darwin ball below NSDraggingWindowLevel', () => {
     const helperRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
     const mainSource = readFileSync(join(helperRoot, 'src/main.ts'), 'utf8')

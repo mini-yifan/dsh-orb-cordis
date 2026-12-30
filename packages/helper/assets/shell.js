@@ -399,7 +399,7 @@ function main() {
       document.documentElement.style.setProperty('--drop-dock', '0px')
       return
     }
-    const h = Math.ceil(dropDock.getBoundingClientRect().height)
+    const h = Math.ceil(dropDock.offsetHeight || dropDock.getBoundingClientRect().height)
     document.documentElement.style.setProperty('--drop-dock', `${Math.max(0, h)}px`)
   }
 
@@ -462,6 +462,11 @@ function main() {
         rm.addEventListener('click', (e) => {
           e.stopPropagation()
           stagedFiles = stagedFiles.filter(f => f.path !== item.path)
+          if (stagedFiles.length === 0) {
+            clearStagedFiles()
+            return
+          }
+          resetCompletedDropStates()
           renderDropUI()
         })
         chip.append(ico, name, meta, rm)
@@ -550,6 +555,21 @@ function main() {
       }
     }
     requestAnimationFrame(syncDropDockHeight)
+  }
+
+  function resetCompletedDropStates() {
+    for (const [nodeId, st] of dropPeerStates) {
+      if (st?.status !== 'preparing' && st?.status !== 'sending') {
+        dropPeerStates.delete(nodeId)
+      }
+    }
+    if (dropBackupState !== 'running') {
+      dropBackupState = 'idle'
+      dropBackupPercent = 0
+      dropBackupError = ''
+    }
+    pendingDropConfirm = null
+    if (dropConfirmCard) dropConfirmCard.hidden = true
   }
 
   function clearStagedFiles() {
@@ -873,15 +893,15 @@ function main() {
     }
     const merged = mergeStagedDropItems(stagedFiles, Array.isArray(inspected.items) ? inspected.items : [])
     stagedFiles = merged.items
+    if (merged.added > 0) {
+      resetCompletedDropStates()
+    }
     if (merged.duplicates > 0 || (Array.isArray(inspected.duplicates) && inspected.duplicates.length > 0)) {
       showHint('已在列表中')
     }
     if (stagedFiles.length === 0) return
     await setExpanded(true)
     pinBall()
-    renderDropUI()
-    void refreshDropTargets()
-    ensureDropPolling()
   }, { capture: true })
 
   let expanded = false
@@ -1309,6 +1329,11 @@ function main() {
       renderAgentStrip()
       syncGif()
       renderVoiceMeter()
+      if (stagedFiles.length > 0) {
+        renderDropUI()
+        void refreshDropTargets()
+        ensureDropPolling()
+      }
       positionJumpToLatest()
       if (followBottom) scheduleScrollToLatest()
       return
@@ -1334,12 +1359,6 @@ function main() {
         requestAnimationFrame(() => { syncLassoSatellitePosition() })
       })
     }, ANIMATION_MS)
-    if (stagedFiles.length > 0) {
-      // UI clears while active drop/backup jobs continue in the background.
-      stagedFiles = []
-      pendingDropConfirm = null
-      renderDropUI()
-    }
   }
 
   function scheduleCollapse() {
@@ -3649,7 +3668,6 @@ function main() {
     renderPermission()
   })
   api.onReset(() => {
-    clearStagedFiles()
     stage({ type: 'reset' })
   })
   api.onPin?.(() => { void pinFromHost() })
