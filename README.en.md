@@ -12,12 +12,80 @@ A floating ball rests at the right edge of your screen. Tell it what you need: q
 
 There is no telemetry.
 
+## Personal Agent Swarm
+
+Starting with 0.4.0, `dsh-orb` also bundles the multi-device interconnect and memory stack (the `@dsh-mesh/plugin` from [`dsh-mesh`](https://github.com/mini-yifan/dsh-mesh) is packaged inside this bundle — installing `dsh-orb` includes it, with no separate interconnect plugin to install). Pair it with the companion [DSH Orb Android app](https://github.com/mini-yifan/dsh-orb-android) and your machines and phones form a **Personal Agent Swarm**:
+
+> Multiple devices sharing memory, cooperating, and picking up work when another goes offline — swarm intelligence. You can speak on any device and seamlessly continue what another device started: your online devices become one device that belongs to your agent.
+
+The architecture has three steps:
+
+1. **Every device is capable on its own.** The floating ball on a computer writes code, builds PPTs and reports, and operates the mouse and keyboard with Computer Use. The phone app runs the same DSH engine in a rootless Linux environment and, with permission, taps and swipes on the phone. Either side works standalone; they get better as you install them on more devices.
+2. **Shared cross-device memory.** Agents distill work episodes from floating-ball sessions (and explicit long-term preferences) into Cross-device Super Memory and sync them over an end-to-end encrypted channel to your other devices on the same account. Offline devices reconcile and catch up when they reconnect. By default, the server stores no memory data at all.
+3. **File transfer, remote control, and offline handoff.** Agents can find and copy files across devices (for example pulling photos from your phone's camera roll into a deck on your computer), delegate whole tasks to another device's agent, and run commands on another machine. Point automatic backup at an always-on computer and important task files are backed up there, so a shut-down primary machine never stalls the work.
+
+For the full architecture, privacy model, and walkthrough scenarios, see **[docs/27-personal-agent-swarm.md](docs/27-personal-agent-swarm.md)** (in Chinese).
+
+### Turn on the swarm in three minutes
+
+1. **On the computer**: install `dsh-orb` 0.4.0 or newer (within 24 hours of a release, install an explicit version such as `dsh-orb@0.4.0`). Open **Settings → Interconnect** (`dsh-orb互联` in Chinese UI), or right-click the ball and choose **Open interconnect**. Turn on **Join interconnect** and sign in with an email verification code in the browser window that opens to approve this device. The default server is `dshorb.top`; you can switch to a self-hosted server, or use **Pair manually** to paste a `dshmesh://…` pairing string.
+2. **Enable memory and file transfer**: on the same settings page, make sure **Enable cross-device Super Memory** and **Enable file transfer** are on, and save a receive folder (leave it blank to use the `dsh-mesh` subfolder of your Downloads directory).
+3. **(Optional) Backup handoff**: if you have a cloud PC or home desktop that stays online most of the time, turn on **Enable task file backup**, pick it under **Backup device**, and click **Save backup settings**.
+4. **On the phone**: open **Interconnect / Mesh** (`dsh-orb互联`) in the DSH Orb app, turn on **Join Interconnect**, and sign in and approve in the browser with the same account. Then enable file transfer, cross-device Super Memory, and task file backup in the interconnect settings.
+
+### Cross-device Super Memory
+
+- **Automatic capture, local recall.** After floating-ball work (including background sub-agents) finishes, work episodes are distilled automatically; long-term profile facts and preferences are saved only when you explicitly state them. Before you send a message, relevant memories are retrieved locally and assembled into context — no extra LLM call and no added time-to-first-token.
+- **Equal peers, zero server storage by default.** Every device is an equal peer. Online devices push incremental OpLog entries over end-to-end encrypted Noise channels and reconcile watermarks on reconnect; multi-hop "gossip" relay through a phone can bridge two computers whose schedules never overlap. With default settings, zero memory data is written to the server's disk.
+- **Optional Offline encrypted mailbox.** If you have no always-on machine and want offline devices to catch up immediately on wake, you can opt in (off by default). Only while a recipient device is offline and has not acknowledged delivery, tiny memory envelopes encrypted with your device-group Sync Key (**AES-256-GCM**) are held on the server. The server has no key and cannot decrypt them, **never stores any user files**, and **physically deletes each envelope as soon as its recipients acknowledge it** (plus a default 7-day TTL backstop).
+- **Super Memory book and true deletion.** Open **Settings → Interconnect → Open Super Memory** (or right-click the ball → **Super Memory**) to browse persistent profile/habits and cross-device work episodes, search by keyword, add a memory (**记一条**), edit, or forget. Forgetting an entry syncs a tombstone to every device and permanently deletes it, with an optional checkbox to also delete the corresponding backup copies on the backup device. **Sync memories now** triggers immediate reconciliation.
+- **Incognito mode.** Right-click the ball and check **Incognito mode (no memory)** (also a toggle in interconnect settings): the current conversation is not written to Super Memory and is not synced to other devices.
+- **Isolated storage.** Cross-device Super Memory lives in its own local SQLite database, completely separate from the phone app's companion-room local memory — they never mix or write into each other.
+
+### Memory-driven file backup and offline handoff
+
+- **Decoupled from memory, independent switch.** Super Memory works on its own without backup. **Enable task file backup** is off by default; once enabled with a chosen backup device, files touched by the ball or sub-agents — or explicitly entrusted by you — are backed up automatically by a background deterministic worker.
+- **Zero tokens, verify before recording.** The backup loop runs outside the model context and costs no LLM tokens. A backup is written into memory with its receipt and location **only after** the files arrive and pass SHA-256 verification on the backup device. If the target is offline or a transfer fails, the memory honestly records "not backed up".
+- **High-speed large-file transfers.** Prefers LAN / P2P direct channels and falls back cleanly to the encrypted relay. Chunked parallel transfers cap concurrency so chat and control messages never get stuck behind a big upload. Supports instant SHA-256 dedup, OOXML/ZIP and block-level delta for PPT/Word files, resumable staging, and smart compression. Max file size is configurable in settings (1–500 MB, default 100 MB); a machine receiving backups also has a local disk quota (default 10 GB).
+- **Explicit backup from anywhere, plus Lasso and Smart Peek.** Besides automatic task-file backup, you can hand over files from any source by voice, text, drag-and-drop, or circling them with the Lasso ball. **Document Smart Peek** (on by default) runs pure local parsing — zero extra model tokens — to record a short title and topic excerpt from Word / PPT / PDF files into memory, so you can find a file by keyword from your phone later.
+- **Precise offline routing — never blind rummaging.** When you say "keep working on that PPT" on your phone, the agent checks shared memory and device presence: if the origin computer is online, work goes back to it first. Only when the origin is offline, memory explicitly records a verified backup copy on a backup device, and that backup device is online, does the agent schedule work on the backup copy there. Without a recorded backup, it tells you honestly that the origin device is offline — it **never rummages blindly through the backup machine**.
+
+### Cross-device tools (files and remote control)
+
+With interconnect enabled, the ball and background agents get cross-device tools:
+
+| Tool family | What it does |
+| --- | --- |
+| `device_agent` (with `device_agent_devices` / `device_agent_status` / `device_agent_stop`) | Hands a whole job to another device's agent (code, documents, multi-step builds, operating desktop software or phone apps). Results and deliverables (`mesh_return_files`) come back to the caller. |
+| `remote_fs_*` (`roots` / `list` / `search` / `read` / `write` / `manage` / `copy`) | Directly list, search, read, view images, write, manage, or copy files on another device. For example pulling work photos from `/sdcard/DCIM` on a phone (storage permission required on the phone). Copies without an explicit destination folder land in the target's configured receive folder. |
+| `remote_exec` | Runs a command on another computer. A strict read-only allowlist runs without a prompt; anything else raises a cross-device command-execution confirmation card for you to approve; credential-reading commands are blocked outright. |
+| `memory_search` / `memory_get` / `memory_note` / `backup_files` | Search cross-device memory for full details and paths, jot down a note into memory, or explicitly trigger a file backup. |
+
+Typical flow: at home you ask the computer to "make the summary PPT from my last trip". Using shared memory, it knows what the trip was about, finds the work photos on your phone, pulls them over, and builds the deck — it knows where to look and how to proceed rather than waiting for step-by-step instructions. The phone app also has a **Remote control** panel that turns your phone into a trackpad, keyboard, and voice microphone for a Windows/Mac computer, can launch desktop apps, and can talk straight to the computer's floating ball — see the [Android repository](https://github.com/mini-yifan/dsh-orb-android).
+
+### Drag onto the ball to send files (Orb Drop)
+
+Sending a file to another device no longer needs a chat window or cloud drive: **drag local files or folders onto the floating ball**, and on drop a staging tray and an online-device transfer bar appear under it:
+
+- **Click a device chip to send.** Files transfer over a fast encrypted connection to that online device. The recipient gets a system notification (`收到来自「…」的文件` / received-files notification) and the files land in its receive folder (renamed automatically on conflict — never overwriting). Quick drops cost **zero LLM tokens and never write to Super Memory**, and skip Office lock files (`~$*`) and OS junk like `.DS_Store`.
+- **Skip picking a device and just type.** After dropping files, type what you want in the composer (for example "summarize these three papers" or "back up these photos to my always-on PC"). The staged files are handed to the AI as attachments for this turn, or routed to backup as you asked.
+- **Computer backup button.** If a backup device is configured and online, the tray shows a **电脑备份 / Computer backup** button to back up the staged files immediately and record verified backup receipts in Super Memory.
+- **Batch confirmation and credential guard.** Dropped paths are checked against the credential denylist first — dropping `.ssh` or other protected paths is refused outright. Transfers above 200 files or 500 MB (backups above 50 files or 200 MB) ask for confirmation before starting.
+- **Switch behavior.** **Enable file transfer** is on by default. Turning it off stops inbound quick drops and hides the orb transfer bar, but **file transfers through AI conversations are unaffected**. On Android, this controls receiving quick drops, the default receive folder, and incoming-file notifications.
+
+### Cross-device security and privacy boundaries
+
+- **End-to-end encryption and two-layer authorization.** Business traffic is encrypted end to end with the fixed `Noise_IK_25519_ChaChaPoly_SHA256` suite. Whether traffic rides LAN, P2P, TURN, or server relay, the server only forwards ciphertext. A connection must pass both **account membership** and **local identity-key pinning**: if a known device's public key changes unexpectedly, the connection is rejected rather than silently trusted. TLS certificate fingerprint pinning (`fp`) is also supported for self-signed servers.
+- **Hard credential protection.** Cross-device file and command paths enforce `RemoteFsGuard` and sensitive-command checks, blocking `.ssh`, `.gnupg`, `.aws`, `.kube`, `.npmrc`, `.dsh/auth`, OS keychains, `/proc/*/environ`, and symlink escapes into credential directories.
+- **Inbound switch and caller allowlist.** A machine can refuse inbound work (`allowIncoming`) or restrict callers to an allowlist of devices (`allowedCallers`; empty means any authorized device on the same account, non-empty restricts to listed devices). Non-readonly remote commands require an approval card, and agent tasks remain subject to the ball's permission level and approval flow — shared memory never escalates tool permissions or bypasses approval.
+- **Audit log and one-click stop.** Direct cross-device file reads, writes, transfers, and commands are recorded on both ends in the interconnect access log (time, device, task purpose, operation, and outcome — never file contents), viewable and clearable at any time. **Stop all remote tasks** in the interconnect window immediately stops all cross-device remote tasks started by this machine.
+
 ## The floating ball
 
 On startup the plugin spawns its own helper (a pinned, verified Electron runtime in an isolated profile) and the ball appears at the right edge of the primary display, always on top.
 
 - **Hover** expands the panel, **click** pins it, and it collapses when the pointer leaves. **Drag** moves the ball; dragging it beyond the left or right screen edge docks it into a thin sliver — hover again to slide it back.
-- **Right-click** opens the menu: open the main window, open the floating-ball settings page inside that window, floating-ball agent settings and background agent settings (each track picks its own model and thinking level; **a track you never picked follows the main window's default model**, so an account-only profile with no API key works as-is), the coordinate-encoding toggle, and "Disable floating ball". The ball follows the official dsh process — when the official app exits, the ball exits with it.
+- **Right-click** opens the menu: open the main window, open the floating-ball settings page inside that window, **Open interconnect**, **Super Memory**, **Incognito mode (no memory)**, floating-ball Agent model and background Agent model (each track picks its own model and thinking level; **a track you never picked follows the main window's default model**, so an account-only profile with no API key works as-is), selection toolbar, Lasso ball, millifraction coordinates, and "Disable floating ball". The ball follows the official dsh process — when the official app exits, the ball exits with it.
 - The panel carries the ball's conversation history with **History** and **New**, an **Access** chip (view-only / workspace edits / full access; full by default, applying to the ball's commands and the background sessions it dispatches), and a composer that wraps around the ball. When the agent asks you a question, the question card is answered right on the ball; if the helper disconnects, an unanswered question is handed back to the main window. History follows the main window's rules: of the blank conversations only the selected one is listed, **New inside a blank conversation does not add another one**, and the empty "untitled" conversations older versions left behind move to the system trash on the first launch after the update (recoverable).
 - The transcript is rendered natively in the ball: streaming thinking / text / tool calls interleaved in arrival order, collapsible tool cards with parameters and results (terminal, diff, read, search, web), Shiki dual-theme highlighting, KaTeX math (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`, the version the main window bundles, following the light/dark theme), copy buttons for user and assistant messages, and a per-turn token-usage pill.
 - Appearance follows the main window: dark / light theme and interface language (Chinese / English) mirror the official appearance and language settings, including live switching.
@@ -70,7 +138,8 @@ DeepSeek Harness (official, unmodified)
           └─ dsh-orb plugin
                ├─ host — sessions, permissions, models, web routes, helper lifecycle
                ├─ computer-use — 13 GUI tools + code_agent (Computer Use preset)
-               └─ client-settings — the "Floating Ball" section in main-window settings
+               ├─ mesh — bundled @dsh-mesh/plugin (interconnect, Super Memory, backup, quick drop, cross-device tools)
+               └─ client-settings — the "Floating Ball" and "Interconnect" sections in main-window settings
 
 Helper (its own downloaded Electron, isolated userData)
 ├─ ball window, observation border
@@ -84,7 +153,7 @@ Helper (its own downloaded Electron, isolated userData)
 
 ## Requirements
 
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): the desktop app, or `dsh web` from the CLI. Built against dsh `0.1.7-rc.2`; the declared compatibility range is `>=0.1.7-rc.2 <0.3.0-0`.
+- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): the desktop app, or `dsh web` from the CLI. Built against dsh `0.4.0-rc.1`; the declared compatibility range is `>=0.1.7-rc.2 <0.5.0-0`.
 - macOS (Apple Silicon / Intel) or Windows x64. Linux loads the plugin but does not create a ball — background code sessions still work.
 - Node.js `^22.19.0 || >=24.0.0` and pnpm `11.7.0` (only for building from source).
 
@@ -139,14 +208,15 @@ pnpm test        # node:test suites + vitest suites (computer-use)
 pnpm build       # build every package and assemble the bundle
 ```
 
-The design documents this plugin was built from live in [docs/](docs/) — feasibility analysis, architecture, phased plan, and the running addendum of post-design revisions.
+The design documents this plugin was built from live in [docs/](docs/) — feasibility analysis, architecture, phased plan, and the running addendum of post-design revisions. For the user-facing Personal Agent Swarm (interconnect, Super Memory, file backup and quick drop) architecture and guide, see **[docs/27-personal-agent-swarm.md](docs/27-personal-agent-swarm.md)** (in Chinese).
 
 ## Status and known limitations
 
 - The **selection toolbar**: select text in any app to get Search / Translate / Send to AI. **Translate stays out of the conversation history** — it renders in the ball under a "not in the conversation" badge, survives collapse and reopen, and the model never sees it. See [docs/11-selection.md](docs/11-selection.md).
-- Built and tested against dsh `0.1.7-rc.2`; newer dsh versions within the compatibility range may require re-verification. dsh `0.2.1-rc.1` no longer registers the `cwd` prompt variable, so the Computer Use persona must not reference it — the working directory arrives as runtime context instead.
-- No floating ball on Linux; headless environments can still run background code sessions.
+- Built and tested against dsh `0.4.0-rc.1`; newer dsh versions within the compatibility range may require re-verification. dsh `0.2.1-rc.1` no longer registers the `cwd` prompt variable, so the Computer Use persona must not reference it — the working directory arrives as runtime context instead. Since dsh `0.3.0-rc.1` the model catalog is read via `modelController.catalog()`, and session plugin records use `appendPluginRecord` from `@deepseek-ai/dsh-session-store`.
+- No floating ball on Linux; headless environments can still run background code sessions. Cross-device remote keyboard/mouse input (`orbRemoteInput`) is provided only on macOS / Windows desktop hosts, and Windows windows running as administrator may block simulated input; a Linux environment without a ball does not provide the **Open interconnect** window entry.
 - The macOS permission dialogs name DeepSeek Harness or your terminal, not this plugin — that is how the OS attributes permissions to the process that hosts the agent.
+- **Swarm boundaries**: cross-device features use a `dsh-mesh` server for account and device discovery (default `dshorb.top`, self-hosting supported); end-to-end sync and relaying never require the server to read contents. Reading a phone's camera roll requires storage permission granted on the phone. Current releases do not include automatic v2 write-back of backup-machine edits to the origin device, nor an offline task queue for users without a backup machine (planned later — see the topic doc).
 
 ## Relationship to DeepSeek Harness
 
