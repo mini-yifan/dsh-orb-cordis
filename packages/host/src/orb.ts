@@ -20,6 +20,7 @@ import {
   type BalanceSnapshot,
 } from './balance.ts'
 import { cancelRuntimeDownload, isRuntimeDownloadCancelled, purgeRuntimeArtifacts, resolveElectronBinary } from './electron-runtime.ts'
+import { helperLaunchArgs } from './helper-launch.ts'
 import { helperMain } from './helper-path.ts'
 import {
   HistoryCleaner,
@@ -2114,7 +2115,7 @@ export class OrbRuntime {
         : {}),
     }
     delete env.ELECTRON_RUN_AS_NODE
-    const child = spawn(this.binary, [`--user-data-dir=${userData}`, helperMain()], {
+    const child = spawn(this.binary, helperLaunchArgs(process.platform, userData, helperMain()), {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
